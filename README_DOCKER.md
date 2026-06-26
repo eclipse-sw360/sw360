@@ -104,7 +104,9 @@ file to tweak SW360 behaviour.
     `application.yml`.
 
     The trusted issuer list is consumed by both `/resource` and
-    `/authorization` Bearer JWT validation paths.
+    `/authorization` Bearer JWT validation paths, so the authorization server
+    and resource server can validate both local SW360 tokens and external
+    Keycloak tokens against the same issuer/JWKS configuration.
 
 **Email Configuration**
 * `EMAIL_PROPERTIES_HOST`: SMTP host (empty by default). Let it **empty** to
@@ -167,7 +169,7 @@ file to tweak SW360 behaviour.
   3. Bundled fallback `/app/sw360/jwt-keystore.jks`
 * To provide your own key, generate one and mount it via the `JWT_KEYSTORE`
   compose secret or place it directly into `/etc/sw360/jwt-keystore.jks`.
-* Use `rest/authorization-server/tools/generateJwtStore.sh` to generate a
+* Use `rest/rest-common/tools/generateJwtStore.sh` to generate a
   replacement keystore and keep `JWT_SECRETKEY` aligned with that keystore.
 
 ### Secrets
