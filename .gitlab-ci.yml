@@ -16,6 +16,7 @@ stages:
   - renovate
   - build
   - images
+  - test
 
 include:
   - project: awesome-ci/templates
@@ -121,13 +122,17 @@ variables:
       fi
     fi
 
-renovate:
-  variables:
-    RENOVATE_BASE_BRANCH_PATTERNS: "mainct"
-  before_script: []
+.maven_and_thrift_cache: &maven_and_thrift_cache
+  - key: maven-repository
+    paths:
+    - $CI_PROJECT_DIR/.m2/repository
+    policy: pull-push
+  - key: thrift-$THRIFT_VERSION
+    paths:
+    - $THRIFT_DIR
+    policy: pull-push
 
-build:
-  stage: build
+.maven_job:
   image: maven:3-eclipse-temurin-21
   extends: .awesome-ci/use-proxy
   services:
@@ -152,6 +157,16 @@ build:
 
     # Checkout branch for proper footer
     - git checkout ${CI_COMMIT_REF_NAME}
+  cache: *maven_and_thrift_cache
+
+renovate:
+  variables:
+    RENOVATE_BASE_BRANCH_PATTERNS: "mainct"
+  before_script: []
+
+build:
+  stage: build
+  extends: .maven_job
 
   script:
     # Build code and create artifacts
@@ -162,7 +177,8 @@ build:
       else
         mvn_target="install"
       fi
-      mvn_cmd="mvn clean ${mvn_target} \
+
+      mvn clean "${mvn_target}" \
         --no-transfer-progress \
         -P deploy \
         -Dbase.deploy.dir=${BUILD_ARTIFACT_ROOT}/tomcat \
@@ -170,26 +186,45 @@ build:
         -DRunComponentVisibilityRestrictionTest=false \
         -DRunPrivateProjectAccessTest=false \
         -DRunRestForceUpdateTest=false \
+        -DskipTests \
         -fae \
-        -Dmaven.plugin.validation=VERBOSE"
-      eval $mvn_cmd
+        -Dmaven.plugin.validation=VERBOSE
     - mkdir -p "${BUILD_ARTIFACT_ROOT}/keycloak/scripts/docker-config"
     - cp ./scripts/docker-config/docker-entrypoint-keycloak.sh "${BUILD_ARTIFACT_ROOT}/keycloak/scripts/docker-config/"
-  cache:
-    - key: maven
-      paths:
-        - $CI_PROJECT_DIR/.m2/repository
-    - key: thrift-$THRIFT_VERSION
-      paths:
-        - $THRIFT_DIR
+  artifacts:
+    when: always
+    paths:
+      - $BUILD_ARTIFACT_ROOT/keycloak
+
+test:
+  stage: test
+  extends: .maven_job
+  script:
+    - export PATH=$PATH:$THRIFT_DIR/usr/local/bin
+    - |
+      mvn -pl rest/resource-server test \
+        --no-transfer-progress \
+        -Dtest="org.eclipse.sw360.rest.resourceserver.architecture.*Test" \
+        -Dbase.deploy.dir=${BUILD_ARTIFACT_ROOT}/tomcat
+    - |
+      mvn test \
+        --no-transfer-progress \
+        -Dbase.deploy.dir=${BUILD_ARTIFACT_ROOT}/tomcat \
+        -DRunComponentVisibilityRestrictionTest=false \
+        -DRunPrivateProjectAccessTest=false \
+        -DRunRestForceUpdateTest=false \
+        -Dsurefire.excludes="**/architecture/*Test.java" \
+        jacoco:report \
+        -fae
+    - mvn install -pl :build-configuration -am --no-transfer-progress -Dbase.deploy.dir=. -DskipTests
+    - mvn -pl :datahandler test --no-transfer-progress -Dtest=ProjectPermissionsVisibilityTest -DRunPrivateProjectAccessTest=true -DRunRestForceUpdateTest=true -Dbase.deploy.dir=. jacoco:report
+    - mvn -pl :backend-components test --no-transfer-progress -Dtest=BulkDeleteUtilTest -DRunPrivateProjectAccessTest=true -DRunBulkReleaseDeletingTest=true -Dbase.deploy.dir=. jacoco:report
   artifacts:
     when: always
     reports:
       junit:
         - ./**/target/surefire-reports/TEST-*.xml
         - ./**/target/failsafe-reports/TEST-*.xml
-    paths:
-      - $BUILD_ARTIFACT_ROOT/keycloak
 
 sw360-image:
   extends: .awesome-ci/build-multi-arch-docker-images
