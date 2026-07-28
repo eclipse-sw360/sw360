@@ -202,6 +202,18 @@ test:
   script:
     - export PATH=$PATH:$THRIFT_DIR/usr/local/bin
     - |
+      mvn clean install \
+        --no-transfer-progress \
+        -P deploy \
+        -Dbase.deploy.dir=${BUILD_ARTIFACT_ROOT}/tomcat \
+        -Dlistener.deploy.dir=${BUILD_ARTIFACT_ROOT}/keycloak \
+        -DRunComponentVisibilityRestrictionTest=false \
+        -DRunPrivateProjectAccessTest=false \
+        -DRunRestForceUpdateTest=false \
+        -DskipTests \
+        -fae \
+        -Dmaven.plugin.validation=VERBOSE
+    - |
       mvn -pl rest/resource-server test \
         --no-transfer-progress \
         -Dtest="org.eclipse.sw360.rest.resourceserver.architecture.*Test" \
