@@ -17,6 +17,7 @@ import org.eclipse.sw360.datahandler.thrift.PaginationData;
 import org.eclipse.sw360.datahandler.thrift.licenses.Obligation;
 import org.eclipse.sw360.datahandler.thrift.licenses.ObligationLevel;
 import org.eclipse.sw360.datahandler.thrift.licenses.ObligationSortColumn;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -30,9 +31,8 @@ import static org.eclipse.sw360.datahandler.TestUtils.assumeCanConnectTo;
 import static org.eclipse.sw360.nouveau.LuceneAwareCouchDbConnector.SCORE_SORTING_FIELD;
 import static org.junit.jupiter.api.Assertions.*;
 
+@Disabled("To be enabled when CouchDB has new release")
 class ObligationSearchHandlerTest {
-
-
 
     private static List<String> mapSortColumnDirect(int sortColumnNumber) {
         return switch (ObligationSortColumn.findByValue(sortColumnNumber)) {

@@ -19,6 +19,7 @@ import org.eclipse.sw360.datahandler.thrift.components.Component;
 import org.eclipse.sw360.datahandler.thrift.components.ComponentSortColumn;
 import org.eclipse.sw360.datahandler.thrift.components.ComponentType;
 import org.eclipse.sw360.datahandler.thrift.users.User;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,7 @@ import static org.eclipse.sw360.datahandler.TestUtils.assumeCanConnectTo;
 import static org.eclipse.sw360.nouveau.LuceneAwareCouchDbConnector.SCORE_SORTING_FIELD;
 import static org.junit.jupiter.api.Assertions.*;
 
+@Disabled("To be enabled when CouchDB has new release")
 class ComponentSearchHandlerTest {
 
     private static List<String> mapSortColumnDirect(int sortColumnNumber) {
