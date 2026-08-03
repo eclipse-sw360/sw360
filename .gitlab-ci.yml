@@ -252,6 +252,9 @@ sw360-image:
       artifacts: false
   rules:
     - if: $CI_COMMIT_BRANCH == "mainct"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        ADDITIONAL_IMAGE_TAGS: "MR-$CI_MERGE_REQUEST_IID"
 
 keycloak-image:
   extends: .awesome-ci/build-multi-arch-docker-images
@@ -268,6 +271,9 @@ keycloak-image:
       artifacts: true
   rules:
     - if: $CI_COMMIT_BRANCH == "mainct"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        ADDITIONAL_IMAGE_TAGS: "MR-$CI_MERGE_REQUEST_IID"
 
 sw360-image-merge:
   extends: .awesome-ci/merge-multi-arch-image
@@ -280,6 +286,9 @@ sw360-image-merge:
     - sw360-image
   rules:
     - if: $CI_COMMIT_BRANCH == "mainct"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        MULTI_ARCH_IMAGE_TAG: "MR-$CI_MERGE_REQUEST_IID"
 
 keycloak-image-merge:
   extends: .awesome-ci/merge-multi-arch-image
@@ -292,3 +301,6 @@ keycloak-image-merge:
     - keycloak-image
   rules:
     - if: $CI_COMMIT_BRANCH == "mainct"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      variables:
+        MULTI_ARCH_IMAGE_TAG: "MR-$CI_MERGE_REQUEST_IID"
