@@ -3261,15 +3261,18 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             ObligationList obligationList = projectService.getObligationData(sw360Project.getLinkedObligationId(), sw360User);
             if (obligationList != null) {
                 obligationCount = obligationList.getLinkedObligationStatusSize();
-                obligationNonOpenCount = (int) obligationList.getLinkedObligationStatus().values().stream()
+                obligationNonOpenCount = (int) CommonUtils.nullToEmptyMap(obligationList.getLinkedObligationStatus()).values().stream()
                         .filter(statusInfo -> statusInfo != null && statusInfo.getStatus() != null
                                 && !ObligationStatus.OPEN.equals(statusInfo.getStatus()))
                         .count();
             }
         }
 
+        Sw360ProjectService.ProjectEccCounts eccCounts = projectService.getProjectEccCounts(id, sw360User);
+
         return new ResponseEntity<>(new ProjectDetailTabCounts(vulnerabilityCount, vulnerabilityRatedCount,
-                obligationCount, obligationNonOpenCount), HttpStatus.OK);
+                obligationCount, obligationNonOpenCount,
+                eccCounts.classifiedCount(), eccCounts.openCount()), HttpStatus.OK);
     }
 
     @Operation(
