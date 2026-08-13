@@ -57,6 +57,13 @@ RUN mkdir -p ${BUILD_ARTIFACT_ROOT} ~/.m2/repository \
 
 COPY . .
 
+ARG CI_MERGE_REQUEST_IID=""
+RUN if [ -n "$CI_MERGE_REQUEST_IID" ]; then \
+      CURRENT_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout --no-transfer-progress); \
+      mvn versions:set -DnewVersion="${CURRENT_VERSION}-MR${CI_MERGE_REQUEST_IID}" \
+        -DgenerateBackupPoms=false -DprocessAllModules=true --no-transfer-progress -q; \
+    fi
+
 RUN pushd ${UTILS_DIR} \
  && chmod +x ./create.sh \
  && ./create.sh "$WORK_DIR" "$BUILD_WARS_DIR" "$BUILD_CONTEXT_DIR" "$RUNTIME_WARS_DIR" | tee download.sh \
