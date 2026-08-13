@@ -136,7 +136,12 @@ variables:
   image: maven:3-eclipse-temurin-21
   extends: .awesome-ci/use-proxy
   services:
-    - couchdb:3.5
+    - name: couchdb:3.5
+      alias: couchdb
+    - name: couchdb:3.5-nouveau
+      alias: nouveau
+      variables:
+        JAVA_TOOL_OPTIONS: "-Ddw.rootDir=/opt/nouveau/data/nouveau"
   before_script:
     - export _JAVA_OPTIONS="$_JAVA_OPTIONS -Dhttp.proxySet=true $JAVA_PROXY_OPTS"
     - export no_proxy="${no_proxy},couchdb"
@@ -154,6 +159,11 @@ variables:
 
     # Check if CouchDB is running
     - curl -s $COUCHDB_URL/_up | grep -q '"status":"ok"'
+
+    # Initialize Nouveau connection
+    - timeout 60 bash -c 'until curl -sS -o /dev/null --connect-timeout 3 http://nouveau:5987 2>/dev/null; do sleep 2; done'
+    - curl -sS -X PUT "http://${COUCHDB_TEST_USER}:${COUCHDB_TEST_PWD}@couchdb:5984/_node/_local/_config/nouveau/enable" -d '"true"'
+    - curl -sS -X PUT "http://${COUCHDB_TEST_USER}:${COUCHDB_TEST_PWD}@couchdb:5984/_node/_local/_config/nouveau/url" -d '"http://nouveau:5987"'
 
     # Checkout branch for proper footer
     - git checkout ${CI_COMMIT_REF_NAME}
@@ -196,7 +206,12 @@ build:
     # Build code and create artifacts
     - |
       export PATH=$PATH:$THRIFT_DIR/usr/local/bin
-      if [ "$CI_COMMIT_REF_NAME" = "mainct" ]; then
+      if [ "$CI_COMMIT_REF_NAME" = "mainct" ] || [ -n "$CI_COMMIT_TAG" ]; then
+        mvn_target="deploy"
+      elif [ "$CI_PIPELINE_SOURCE" = "merge_request_event" ]; then
+        CURRENT_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout --no-transfer-progress)
+        MR_VERSION="${CURRENT_VERSION}-MR${CI_MERGE_REQUEST_IID}"
+        mvn versions:set -DnewVersion="$MR_VERSION" -DgenerateBackupPoms=false -DprocessAllModules=true --no-transfer-progress -q
         mvn_target="deploy"
       else
         mvn_target="install"
@@ -261,6 +276,8 @@ test:
       junit:
         - ./**/target/surefire-reports/TEST-*.xml
         - ./**/target/failsafe-reports/TEST-*.xml
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
 sw360-image:
   extends: .awesome-ci/build-multi-arch-docker-images
@@ -322,6 +339,7 @@ sw360-image-merge:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       variables:
         MULTI_ARCH_IMAGE_TAG: "MR-$CI_MERGE_REQUEST_IID"
+        EXTRA_ARGUMENTS: "--reproducible --build-arg ARCH=$ARCH --build-arg CI_JOB_TOKEN=$CI_JOB_TOKEN --build-arg CI_MERGE_REQUEST_IID=$CI_MERGE_REQUEST_IID"
     - if: $CI_COMMIT_TAG
       variables:
         MULTI_ARCH_IMAGE_TAG: "$SW360_VERSION"
