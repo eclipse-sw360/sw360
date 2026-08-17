@@ -63,7 +63,7 @@ variables:
     printf '<settings>
         <mirrors>
           <mirror>
-            <mirrorOf>central</mirrorOf>
+            <mirrorOf>*</mirrorOf>
             <name>remote-repos</name>
             <url>https://devops.bt.siemens.com/artifactory/maven2-all</url>
             <id>remote-repos</id>
