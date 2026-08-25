@@ -131,3 +131,28 @@ svm.monitoringlist.id=org.sw360.svm.monitoringlist.id
 # ---------------------------------------
 #general pattern for scheduling multiple services: autostart = service1,service2,service3,...
 autostart=$SCHEDULER_AUTOSTART_SERVICES
+
+# ***************************************
+# REST API Response Cache Properties
+# ***************************************
+
+## Enable/disable caching for REST API endpoints (default: false)
+## Set to true to enable caching for resource-intensive endpoints
+rest.cache.enabled=true
+
+## Directory to store cache files (default: /var/cache/sw360)
+rest.cache.directory=/var/cache/sw360
+
+## Releases allDetails cache (/releases?allDetails=true)
+## Enable this cache to improve performance for automation scripts
+rest.cache.releases-all-details.enabled=true
+rest.cache.releases-all-details.ttl.seconds=7200
+rest.cache.releases-all-details.max.stale.seconds=300
+rest.cache.releases-all-details.per.role.caching=false
+
+## Releases without allDetails cache (/releases?allDetails=false)
+## Enable this cache to improve performance for automation scripts
+rest.cache.releases-without-alldetails.enabled=true
+rest.cache.releases-without-alldetails.ttl.seconds=7200
+rest.cache.releases-without-alldetails.max.stale.seconds=300
+rest.cache.releases-without-alldetails.per.role.caching=false
