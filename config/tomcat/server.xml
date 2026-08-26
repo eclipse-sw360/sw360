@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<Server port="8005" shutdown="SHUTDOWN">
+<Server port="-1" shutdown="SHUTDOWN">
   <Listener className="org.apache.catalina.startup.VersionLoggerListener" />
   <Listener className="org.apache.catalina.core.AprLifecycleListener" />
   <Listener className="org.apache.catalina.core.JreMemoryLeakPreventionListener" />
@@ -18,8 +18,10 @@
 
     <!-- Shared thread pool for high-concurrency workloads -->
     <Executor name="tomcatThreadPool" namePrefix="catalina-exec-"
-              maxThreads="400" minSpareThreads="50"
-              maxIdleTime="60000" prestartMinSpareThreads="true"
+              maxThreads="${tomcat.executor.maxThreads}"
+              minSpareThreads="${tomcat.executor.minSpareThreads}"
+              maxIdleTime="${tomcat.executor.maxIdleTime}"
+              prestartMinSpareThreads="true"
     />
 
     <!-- HTTP/1.1 Connector with tuned keepalive and connection pooling
@@ -45,13 +47,7 @@
       </Realm>
 
       <Host name="localhost" appBase="webapps"
-            unpackWARs="true" autoDeploy="true">
-
-        <!-- Access log (optional for production) -->
-        <Valve className="org.apache.catalina.valves.AccessLogValve" directory="logs"
-               prefix="localhost_access_log" suffix=".txt"
-               pattern="%h %l %u %t &quot;%r&quot; %s %b" />
-
+            unpackWARs="true" deployOnStartup="true" autoDeploy="false">
       </Host>
     </Engine>
   </Service>
