@@ -92,9 +92,11 @@ ENV CLOUDANT_MAX_REQUESTS_PER_HOST="-1"
 #
 # Spring controllers
 ENV ENABLE_DISKSPACE="false"
+ENV SPRING_DATA_REST_MAX_PAGE_SIZE="1000"
 # Trusted JWT issuers (Spring relaxed-binding to sw360.security.jwt.issuers[N]).
 # *_ISSUER_URI is required per slot; *_JWK_SET_URI is optional and, when set,
 # skips OpenID Connect discovery and fetches JWKS directly from that URL.
+# Shared by both /resource and /authorization Bearer JWT validation paths.
 ENV SW360_SECURITY_JWT_ISSUERS_0_ISSUER_URI="http://localhost:8080/authorization"
 ENV SW360_SECURITY_JWT_ISSUERS_1_ISSUER_URI="http://localhost:8083/realms/sw360"
 #ENV SW360_SECURITY_JWT_ISSUERS_1_JWK_SET_URI="http://localhost:8083/realms/sw360/protocol/openid-connect/certs"
@@ -110,6 +112,11 @@ ENV EMAIL_PROPERTIES_SUPPORT_EMAIL="help@sw360.org"
 ENV EMAIL_PROPERTIES_TLS_PROTOCOL="TLSv1.2"
 ENV EMAIL_PROPERTIES_TLS_TRUST="*"
 ENV EMAIL_PROPERTIES_DEBUG="false"
+# S/MIME signing of outgoing emails.
+# The passwords supplied through /run/secrets/SW360_SECRETS.
+ENV EMAIL_PROPERTIES_SIGNING_KEYSTORE_PATH=""
+ENV EMAIL_PROPERTIES_SIGNING_KEY_ALIAS=""
+ENV EMAIL_PROPERTIES_SIGNING_DIGEST_ALGORITHM="SHA256"
 #
 # SVM Configs
 ENV SVM_API_BASE_PATH="https://svm.example.org"
@@ -119,6 +126,12 @@ ENV SVM_SW360_CERTIFICATE_FILENAME="not-configured.pfx"
 #
 # Security settings
 ENV SW360_SECURITY_HTTP_BASIC_ENABLED="true"
+#
+# Thrift server settings
+ENV BACKEND_THRIFT_MAX_CONNECTIONS_TOTAL=200
+ENV BACKEND_THRIFT_MAX_CONNECTIONS_PER_ROUTE=100
+ENV BACKEND_THRIFT_IDLE_EVICT_SECONDS=15
+ENV BACKEND_THRIFT_CONNECTION_TTL_SECONDS=60
 #
 # Other settings
 ENV SCHEDULER_AUTOSTART_SERVICES="cvesearchService"
