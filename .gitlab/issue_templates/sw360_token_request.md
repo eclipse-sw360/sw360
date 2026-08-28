@@ -24,7 +24,9 @@ Please comment in the template.
   - [ ] Staging (select one or more options below for staging)
     - [ ] Legacy OAuth tokens (temporary; supported until Oct 4, 2026)
     - [ ] Keycloak client_credentials tokens (recommended; supported now and after Oct 4, 2026)
-  - [ ] Production
+  - [ ] Production (select one or more options below for production)
+    - [ ] Legacy OAuth tokens (temporary; supported until Oct 4, 2026)
+    - [ ] Keycloak client_credentials tokens (recommended; supported now and after Oct 4, 2026)
 - Your organization and/or the organization you prepare the clearing for:
 - Why do you need token credentials?:
 - Automation script you are using (name + repository/link if available):
@@ -58,4 +60,3 @@ https://stage.sw360.siemens.com/authorization/oauth/token?grant_type=refresh_tok
 When token credentials become invalid, they must be requested again via a new token request issue.
 
 /label ~token
-
