@@ -75,6 +75,8 @@ public class Sw360JWTAccessTokenConverter extends AbstractSw360JwtAuthentication
     @Override
     protected String resolvePrincipal(@NonNull Jwt jwt) {
         String claimName = principleAttribute != null ? principleAttribute : JwtClaimNames.SUB;
-        return jwt.getClaim(claimName);
+        String principal = jwt.getClaimAsString(claimName);
+        // Legacy tokens carry no "email" claim; fall back to the shared identifiable claims.
+        return CommonUtils.isNotNullEmptyOrWhitespace(principal) ? principal : firstNonBlankClaim(jwt);
     }
 }
