@@ -10,6 +10,7 @@
 
 package org.eclipse.sw360.rest.resourceserver.security;
 
+import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.eclipse.sw360.rest.common.security.jwt.JwtIssuer;
@@ -41,13 +42,18 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider;
 import org.springframework.security.oauth2.server.resource.authentication.JwtIssuerAuthenticationManagerResolver;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.header.writers.XXssProtectionHeaderWriter;
 
+import java.text.ParseException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,6 +75,8 @@ public class ResourceServerConfiguration {
 
     private static final String[] PUBLIC_API_GET_ENDPOINTS = {"/api/health", "/api/version", "/api"};
 
+    private static final String LEGACY_MANAGER_KEY = "sw360-legacy-token-without-issuer";
+
     private final SimpleAuthenticationEntryPoint saep;
     private final Sw360JWTAccessTokenConverter sw360JWTAccessTokenConverter;
     private final Sw360JwtIssuerProperties jwtIssuerProperties;
@@ -80,6 +88,12 @@ public class ResourceServerConfiguration {
 
     @Value("${spring.security.oauth2.resourceserver.jwt.issuer-uri:}")
     private String fallbackIssuerUri;
+
+    /**
+     * Issuer whose JWKS validates legacy tokens that were issued without an {@code iss} claim.
+     */
+    @Value("${sw360.security.jwt.default-issuer-uri:http://localhost:8080/authorization}")
+    private String defaultIssuerUri;
 
     /**
      * Allow HTTP Basic authentication to be disabled for production environments.
@@ -143,18 +157,58 @@ public class ResourceServerConfiguration {
         Map<String, JwtIssuer> trustedIssuers = trustedIssuers();
         ConcurrentMap<String, AuthenticationManager> managers = new ConcurrentHashMap<>();
 
-        return new JwtIssuerAuthenticationManagerResolver(issuer -> {
-            JwtIssuer entry = trustedIssuers.get(issuer);
-            if (entry == null) {
-                throw new InvalidBearerTokenException("Invalid issuer");
-            }
-            return managers.computeIfAbsent(issuer, key -> jwtAuthenticationManagerForIssuer(entry));
-        });
+        AuthenticationManagerResolver<HttpServletRequest> byIssuer =
+                new JwtIssuerAuthenticationManagerResolver(issuer -> {
+                    JwtIssuer entry = trustedIssuers.get(issuer);
+                    if (entry == null) {
+                        throw new InvalidBearerTokenException("Invalid issuer");
+                    }
+                    return managers.computeIfAbsent(issuer, key -> jwtAuthenticationManagerForIssuer(entry));
+                });
+
+        BearerTokenResolver bearerTokenResolver = new DefaultBearerTokenResolver();
+        return request -> hasIssuer(bearerTokenResolver.resolve(request))
+                ? byIssuer.resolve(request)
+                : managers.computeIfAbsent(LEGACY_MANAGER_KEY, key -> defaultIssuerAuthenticationManager());
+    }
+
+    /**
+     * Check whether a serialized token carries an {@code iss} claim. Tokens issued by SW360 before
+     * multi-issuer support was added contain no issuer and cannot be routed by
+     * {@link JwtIssuerAuthenticationManagerResolver}.
+     */
+    private static boolean hasIssuer(String token) {
+        if (token == null || token.isBlank()) {
+            return true;
+        }
+        try {
+            return JWTParser.parse(token).getJWTClaimsSet().getIssuer() != null;
+        } catch (ParseException | IllegalArgumentException e) {
+            return true;
+        }
+    }
+
+    /**
+     * Authentication manager for legacy tokens without an {@code iss} claim: uses the JWKS of the
+     * default issuer and skips the issuer check. Signature and expiry are still validated.
+     */
+    private @NonNull AuthenticationManager defaultIssuerAuthenticationManager() {
+        JwtIssuer entry = new JwtIssuer();
+        entry.setIssuerUri(defaultIssuerUri);
+        JwtDecoder jwtDecoder = JwtIssuerSupport.buildJwtDecoder(entry);
+        if (jwtDecoder instanceof NimbusJwtDecoder nimbusJwtDecoder) {
+            nimbusJwtDecoder.setJwtValidator(JwtValidators.createDefault());
+        }
+        return jwtAuthenticationManager(jwtDecoder);
     }
 
     @Contract("_ -> new")
     private @NonNull AuthenticationManager jwtAuthenticationManagerForIssuer(JwtIssuer issuer) {
-        JwtDecoder jwtDecoder = JwtIssuerSupport.buildJwtDecoder(issuer);
+        return jwtAuthenticationManager(JwtIssuerSupport.buildJwtDecoder(issuer));
+    }
+
+    @Contract("_ -> new")
+    private @NonNull AuthenticationManager jwtAuthenticationManager(JwtDecoder jwtDecoder) {
         JwtAuthenticationProvider jwtAuthenticationProvider = new JwtAuthenticationProvider(jwtDecoder);
         jwtAuthenticationProvider.setJwtAuthenticationConverter(sw360JWTAccessTokenConverter);
         return new ProviderManager(jwtAuthenticationProvider);
