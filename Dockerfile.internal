@@ -123,6 +123,8 @@ ENV SVM_API_BASE_PATH="https://svm.example.org"
 ENV SVM_API_ROOT_PATH="api/v1"
 ENV SVM_SW360_API_URL="https://svm.example.org/application.json"
 ENV SVM_SW360_CERTIFICATE_FILENAME="not-configured.pfx"
+ENV SVM_SW360_TRUSTSTORE_FILENAME=""
+ENV SVM_SW360_TRUSTSTORE_PASSWORD="changeit"
 #
 # Security settings
 ENV SW360_SECURITY_HTTP_BASIC_ENABLED="true"
