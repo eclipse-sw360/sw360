@@ -135,6 +135,8 @@ public class FossologyRestClient {
         log.info("FOSSology v2 API connection test: {}", connected ? "SUCCESS" : "FAILED");
 
         if (!connected) {
+            log.info("FOSSology v2 API connection failed: {}", response.getStatusCode());
+            log.info("FOSSology v2 API response: {}", response.getBody());
             return false;
         }
         // Check if the version starts with expectedVersionPrefix
