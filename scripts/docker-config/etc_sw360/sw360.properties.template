@@ -114,6 +114,8 @@ svm.sw360.certificate.filename=$SVM_SW360_CERTIFICATE_FILENAME
 svm.sw360.certificate.passphrase=$SVM_SW360_CERTIFICATE_PASSPHRASE
 svm.sw360.jks.password=$SVM_SW360_JKS_PASSWORD
 svm.json.log.output.location=/tmp
+svm.sw360.truststore.filename=$SVM_SW360_TRUSTSTORE_FILENAME
+svm.sw360.truststore.password=$SVM_SW360_TRUSTSTORE_PASSWORD
 
 svm.base.path=$SVM_API_BASE_PATH
 svm.api.root.path=/$SVM_API_ROOT_PATH
