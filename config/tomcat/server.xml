@@ -46,8 +46,11 @@
                resourceName="UserDatabase"/>
       </Realm>
 
+      <!-- startStopThreads: deploy all WARs in parallel at startup.
+           Set to the number of WARs (or vCPUs) to maximise concurrency. -->
       <Host name="localhost" appBase="webapps"
-            unpackWARs="true" deployOnStartup="true" autoDeploy="false">
+            unpackWARs="true" deployOnStartup="true" autoDeploy="false"
+            startStopThreads="8">
       </Host>
     </Engine>
   </Service>
