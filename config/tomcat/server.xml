@@ -48,9 +48,12 @@
 
       <!-- startStopThreads: deploy all WARs in parallel at startup.
            Set to the number of WARs (or vCPUs) to maximise concurrency. -->
+      <!-- startStopThreads: dynamic parallel deployment thread count (CPU - 2, minimum 1).
+           autoDeploy=false eliminates runtime filesystem polling (stat calls).
+           Subsequent layers are deployed on demand via Tomcat Manager API. -->
       <Host name="localhost" appBase="webapps"
             unpackWARs="true" deployOnStartup="true" autoDeploy="false"
-            startStopThreads="8">
+            startStopThreads="${tomcat.host.startStopThreads:0}">
       </Host>
     </Engine>
   </Service>

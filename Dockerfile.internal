@@ -155,12 +155,13 @@ RUN apt-get update -qq \
 # Stage wars outside Tomcat's webapps/ so context paths are driven purely by
 # the per-context descriptors below. Tomcat will not auto-deploy these wars
 # from this location.
-RUN mkdir -p /app/sw360/wars ${TOMCAT_DIR}/conf/Catalina/localhost
+RUN mkdir -p /app/sw360/wars /app/sw360/context-descriptors ${TOMCAT_DIR}/conf/Catalina/localhost
 COPY --from=build /build/artifacts/wars/*.war /app/sw360/wars/
 
 # Per-context descriptors: filename (sans .xml) is the URL context path,
 # docBase points at the matching war under /app/sw360/wars/.
-COPY --from=build /build/artifacts/context-descriptors/*.xml ${TOMCAT_DIR}/conf/Catalina/localhost/
+# Staged under /app/sw360/context-descriptors/ so deploy-layers.sh can deploy them in priority order.
+COPY --from=build /build/artifacts/context-descriptors/*.xml /app/sw360/context-descriptors/
 
 # Copy the configuration files
 COPY ./scripts/docker-config .
@@ -171,90 +172,11 @@ COPY ./config/tomcat/server.xml ${TOMCAT_DIR}/conf/server.xml
 # Operators can replace it with their own keystore via the 'etc' named volume.
 COPY rest/rest-common/src/main/resources/jwt-keystore.jks ./jwt-keystore.jks
 
-# Tomcat manager for debugging portlets
-# Make entrypoint executable
+# Tomcat manager for debugging portlets and staged layer deployment
+# Make entrypoint and deploy-layers scripts executable
 RUN mv ${CATALINA_HOME}/webapps.dist/manager ${CATALINA_HOME}/webapps/manager \
     && mv ./manager/context.xml ${CATALINA_HOME}/webapps/manager/META-INF/context.xml \
-    && chmod a+x ./docker-entrypoint.sh
-
-# ---------------------------------------------------------------------------
-# Application Class-Data Sharing (AppCDS)
-#
-# Bake a shared class-data archive at image build time so that the JVM can
-# memory-map pre-parsed class metadata on every subsequent container start
-# instead of loading and parsing class files from JARs from scratch.
-# This typically reduces startup time by 20–40 seconds on this workload.
-#
-# Step A: perform a short dry-run Catalina start to capture the full list of
-#         loaded classes.  We pass -Xshare:off so the JVM does not try to
-#         read a (not-yet-existing) archive, and a minimal CATALINA_OPTS so
-#         the JVM can actually start without real CouchDB / Keycloak present.
-#         The process is terminated with SIGTERM after the class-list is flushed.
-#
-# Step B: convert the class list into a binary shared archive.  The archive
-#         is placed at /app/sw360/tomcat.jsa inside the image layer.
-#         At runtime, CATALINA_OPTS must include:
-#           -Xshare:auto -XX:SharedArchiveFile=/app/sw360/tomcat.jsa
-#         Using :auto (not :on) means the JVM silently falls back to normal
-#         class loading if the archive is stale or incompatible.
-# ---------------------------------------------------------------------------
-RUN set -eux; \
-    APPCDS_CLASS_LIST=/tmp/sw360-classes.lst; \
-    APPCDS_ARCHIVE=/app/sw360/tomcat.jsa; \
-    # Step A: dry-run start — dump loaded class list, then stop Tomcat
-    CATALINA_OPTS="\
-        -Xshare:off \
-        -XX:DumpLoadedClassList=${APPCDS_CLASS_LIST} \
-        -Xms256m -Xmx512m \
-        -XX:MaxMetaspaceSize=512m \
-        -Dfile.encoding=UTF-8 \
-        -Djava.net.preferIPv4Stack=true \
-        -Duser.timezone=UTC \
-        -Dlog4j2.configurationFile=/app/sw360/etc_sw360/log4j2.properties \
-        -Dtomcat.http.connectionTimeout=10000 \
-        -Dtomcat.http.keepAliveTimeout=30000 \
-        -Dtomcat.http.maxKeepAliveRequests=100 \
-        -Dtomcat.http.maxConnections=1000 \
-        -Dtomcat.http.acceptCount=100 \
-        -Dtomcat.executor.maxThreads=10 \
-        -Dtomcat.executor.minSpareThreads=2 \
-        -Dtomcat.executor.maxIdleTime=60000" \
-    ${CATALINA_HOME}/bin/catalina.sh start; \
-    # Wait dynamically until Tomcat logs "Server startup in" (all WARs deployed)
-    # or bail out after 300 s so the build never hangs indefinitely.
-    CATALINA_LOG="${CATALINA_HOME}/logs/catalina.out"; \
-    MAX_WAIT=300; \
-    ELAPSED=0; \
-    set +x; \
-    until grep -q "Server startup in" "${CATALINA_LOG}" 2>/dev/null; do \
-        if [ "${ELAPSED}" -ge "${MAX_WAIT}" ]; then \
-            set -x; \
-            echo "AppCDS dry-run: Tomcat did not finish within ${MAX_WAIT}s — aborting." >&2; \
-            ${CATALINA_HOME}/bin/catalina.sh stop -force || true; \
-            exit 1; \
-        fi; \
-        sleep 2; \
-        ELAPSED=$((ELAPSED + 2)); \
-    done; \
-    set -x; \
-    echo "AppCDS dry-run: Tomcat finished startup after ${ELAPSED}s — stopping."; \
-    ${CATALINA_HOME}/bin/catalina.sh stop -force || true; \
-    # Step B: build the shared archive from the captured class list
-    java \
-        -Xshare:dump \
-        -XX:SharedClassListFile=${APPCDS_CLASS_LIST} \
-        -XX:SharedArchiveFile=${APPCDS_ARCHIVE} \
-        -Xms256m -Xmx512m \
-        -XX:MaxMetaspaceSize=512m \
-        -cp "${CATALINA_HOME}/bin/bootstrap.jar:${CATALINA_HOME}/bin/tomcat-juli.jar" \
-        org.apache.catalina.startup.Bootstrap || true; \
-    # Reclaim everything the dry-run materialised.
-    find "${CATALINA_HOME}/webapps" -mindepth 1 -maxdepth 1 ! -name manager \
-        -exec rm -rf {} + || true; \
-    rm -rf "${CATALINA_HOME}/work"/* "${CATALINA_HOME}/temp"/* "${CATALINA_HOME}/logs"/* || true; \
-    rm -f "${APPCDS_CLASS_LIST}"; \
-    echo "AppCDS layer contents after cleanup:"; \
-    ls -lh "${APPCDS_ARCHIVE}" || true
+    && chmod a+x ./docker-entrypoint.sh ./deploy-layers.sh
 
 EXPOSE 8080
 
