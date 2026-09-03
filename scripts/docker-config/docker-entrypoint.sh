@@ -62,8 +62,37 @@ until test_for_couchdb; do
   sleep 1
 done
 
-# Start Tomcat
+# Calculate dynamic startStopThreads: CPU count - 2 (minimum 1)
+NPROC=$(nproc 2>/dev/null || echo 4)
+START_STOP_THREADS=$(( NPROC > 2 ? NPROC - 2 : 1 ))
+export CATALINA_OPTS="${CATALINA_OPTS:-} -Dtomcat.host.startStopThreads=${START_STOP_THREADS}"
+
+# Pre-stage Thrift backend descriptors before starting Tomcat
+/app/sw360/deploy-layers.sh prestage
+
+# Start Tomcat in background and track PID
+export CATALINA_PID=/tmp/catalina.pid
 echo
-echo 'SW360 configuration complete; Starting up...'
+echo "SW360 configuration complete; Starting up Tomcat with ${START_STOP_THREADS} parallel deploy threads (from ${NPROC} CPUs)..."
 echo
-"$CATALINA_HOME"/bin/catalina.sh run
+"$CATALINA_HOME"/bin/catalina.sh start
+
+# Forward termination signals cleanly to Tomcat
+cleanup() {
+  echo "Caught termination signal, stopping Tomcat gracefully..."
+  "$CATALINA_HOME"/bin/catalina.sh stop -force || true
+  exit 0
+}
+trap cleanup SIGTERM SIGINT
+
+# Progressively deploy subsequent dependency layers in order
+/app/sw360/deploy-layers.sh
+
+echo "SW360 application stack is fully up and running."
+
+# Keep container running and stream logs
+if [ -f "$CATALINA_PID" ]; then
+  tail -f "$CATALINA_HOME"/logs/catalina.out --pid="$(cat $CATALINA_PID)" || wait "$(cat $CATALINA_PID)"
+else
+  "$CATALINA_HOME"/bin/catalina.sh run
+fi
