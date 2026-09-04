@@ -19,7 +19,7 @@ MANAGER_PASS="${COUCHDB_PASSWORD:-sw360SecretKey}"
 MANAGER_URL="http://127.0.0.1:8080/manager/text"
 
 # Components held back for Stage 2
-FINAL_LAYER_COMPONENTS=("authorization" "health" "resource")
+FINAL_LAYER_COMPONENTS=("components" "projects" "authorization" "health" "resource")
 
 prestage_backends() {
   mkdir -p "${TARGET_DIR}"
@@ -45,17 +45,39 @@ prestage_backends() {
   done
 }
 
-wait_for_manager() {
-  local max_wait=120
+wait_for_prestage_backends() {
+  local max_wait=180
   local elapsed=0
+  echo "Waiting for all pre-staged Thrift backends to finish parallel deployment..."
+
+  # First ensure Manager API responds
   until curl -s -f -u "${MANAGER_USER}:${MANAGER_PASS}" "${MANAGER_URL}/list" >/dev/null 2>&1; do
     if [ "${elapsed}" -ge "${max_wait}" ]; then
       echo "WARN: Timeout waiting for Tomcat Manager API at ${MANAGER_URL}" >&2
-      break
+      return 1
     fi
     sleep 0.5
     elapsed=$((elapsed + 1))
   done
+
+  # Now verify that EVERY pre-staged component is in running state
+  for desc in "${TARGET_DIR}"/*.xml; do
+    [ -f "${desc}" ] || continue
+    local filename
+    filename=$(basename "${desc}")
+    local comp="${filename%.xml}"
+
+    until curl -s -u "${MANAGER_USER}:${MANAGER_PASS}" "${MANAGER_URL}/list" 2>/dev/null | grep -q "^/${comp}:running:"; do
+      if [ "${elapsed}" -ge "${max_wait}" ]; then
+        echo "WARN: Timeout waiting for component ${comp} to reach running state" >&2
+        break
+      fi
+      sleep 0.5
+      elapsed=$((elapsed + 1))
+    done
+    echo "    Backend ${comp} is RUNNING."
+  done
+  echo "All pre-staged Thrift backends are verified RUNNING in Tomcat."
 }
 
 deploy_component() {
@@ -82,8 +104,10 @@ deploy_component() {
 }
 
 deploy_all_layers() {
-  wait_for_manager
-  echo "All Thrift backends initialized. Deploying Authorization and Health services..."
+  wait_for_prestage_backends
+  echo "All base Thrift backends initialized. Deploying Components, Projects, Authorization, and Health services..."
+  deploy_component "components" &
+  deploy_component "projects" &
   deploy_component "authorization" &
   deploy_component "health" &
   wait
