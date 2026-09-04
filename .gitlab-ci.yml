@@ -274,8 +274,11 @@ test:
     when: always
     reports:
       junit:
-        - ./**/target/surefire-reports/TEST-*.xml
-        - ./**/target/failsafe-reports/TEST-*.xml
+        - "**/target/surefire-reports/TEST-*.xml"
+        - "**/target/failsafe-reports/TEST-*.xml"
+      coverage_report:
+        coverage_format: jacoco
+        path: "**/target/site/jacoco/jacoco.xml"
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
