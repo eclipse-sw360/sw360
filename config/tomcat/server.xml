@@ -53,7 +53,7 @@
            Subsequent layers are deployed on demand via Tomcat Manager API. -->
       <Host name="localhost" appBase="webapps"
             unpackWARs="true" deployOnStartup="true" autoDeploy="false"
-            startStopThreads="${tomcat.host.startStopThreads:0}">
+            startStopThreads="${tomcat.host.startStopThreads}">
       </Host>
     </Engine>
   </Service>
