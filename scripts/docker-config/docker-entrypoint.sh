@@ -62,9 +62,12 @@ until test_for_couchdb; do
   sleep 1
 done
 
-# Calculate dynamic startStopThreads: CPU count - 2 (minimum 1)
-NPROC=$(nproc 2>/dev/null || echo 4)
-START_STOP_THREADS=$(( NPROC > 2 ? NPROC - 2 : 1 ))
+# Set the startStopThreads count at run time. More than 6 is very unstable
+# Ideally you want it equals to number of CPUs (commented bellow)
+#NPROC=$(nproc 2>/dev/null || echo 4)
+#START_STOP_THREADS=$(( NPROC > 2 ? NPROC - 2 : 1 ))
+
+START_STOP_THREADS="${START_STOP_THREADS:-4}"
 export CATALINA_OPTS="${CATALINA_OPTS:-} -Dtomcat.host.startStopThreads=${START_STOP_THREADS}"
 
 # Clean any stale PID file from prior unclean shutdowns
@@ -76,7 +79,7 @@ rm -f "$CATALINA_PID"
 
 # Start Tomcat in background and track PID
 echo
-echo "SW360 configuration complete; Starting up Tomcat with ${START_STOP_THREADS} parallel deploy threads (from ${NPROC} CPUs)..."
+echo "SW360 configuration complete; Starting up Tomcat with ${START_STOP_THREADS} parallel deploy threads..."
 echo
 "$CATALINA_HOME"/bin/catalina.sh start
 
