@@ -19,7 +19,6 @@ rest.apitoken.hash.salt=$REST_APITOKEN_HASH_SALT
 
 # where the Thrift should connect
 backend.url=http://127.0.0.1:8080
-# Increased to 4 GB by GMishra due to ListView not working for large projects
 # Java Max limit for int
 backend.thrift.max.message.size=$BACKEND_THRIFT_MAX_MESSAGE_SIZE
 backend.thrift.max.frame.size=$BACKEND_THRIFT_MAX_FRAME_SIZE
