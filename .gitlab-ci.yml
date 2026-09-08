@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: © 2025,2026 Siemens AG
 
 # SPDX-License-Identifier: EPL-2.0
-image: debian:bookworm
+image: debian:trixie
 
 workflow:
   rules:
