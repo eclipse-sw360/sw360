@@ -233,6 +233,7 @@ build:
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
+    - when: always
   artifacts:
     when: always
     paths:
