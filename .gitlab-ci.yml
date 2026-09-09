@@ -284,9 +284,9 @@ test:
         coverage_format: jacoco
         path: "**/target/site/jacoco/jacoco.xml"
   rules:
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_PIPELINE_SOURCE == "schedule"
       when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
 sw360-image:
   extends: .awesome-ci/build-multi-arch-docker-images
@@ -307,6 +307,8 @@ sw360-image:
       artifacts: true
       optional: true
   rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
     - if: $CI_COMMIT_BRANCH == "mainct"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       variables:
@@ -314,8 +316,6 @@ sw360-image:
     - if: $CI_COMMIT_TAG
       variables:
         ADDITIONAL_IMAGE_TAGS: "$SW360_VERSION"
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-      when: never
 
 keycloak-image:
   extends: .awesome-ci/build-multi-arch-docker-images
@@ -332,12 +332,12 @@ keycloak-image:
       artifacts: true
       optional: true
   rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
     - if: $CI_COMMIT_BRANCH == "mainct"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       variables:
         ADDITIONAL_IMAGE_TAGS: "MR-$CI_MERGE_REQUEST_IID"
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-      when: never
 
 sw360-image-merge:
   extends: .awesome-ci/merge-multi-arch-image
@@ -352,6 +352,8 @@ sw360-image-merge:
       artifacts: true
       optional: true
   rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
     - if: $CI_COMMIT_BRANCH == "mainct"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       variables:
@@ -360,8 +362,6 @@ sw360-image-merge:
     - if: $CI_COMMIT_TAG
       variables:
         MULTI_ARCH_IMAGE_TAG: "$SW360_VERSION"
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-      when: never
 
 keycloak-image-merge:
   extends: .awesome-ci/merge-multi-arch-image
@@ -373,9 +373,9 @@ keycloak-image-merge:
   needs:
     - keycloak-image
   rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
     - if: $CI_COMMIT_BRANCH == "mainct"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
       variables:
         MULTI_ARCH_IMAGE_TAG: "MR-$CI_MERGE_REQUEST_IID"
-    - if: $CI_PIPELINE_SOURCE == "schedule"
-      when: never
