@@ -301,6 +301,7 @@ sw360-image:
   needs:
     - job: build
       artifacts: false
+      optional: true
     - job: pom-version
       artifacts: true
       optional: true
@@ -328,6 +329,7 @@ keycloak-image:
   needs:
     - job: build
       artifacts: true
+      optional: true
   rules:
     - if: $CI_COMMIT_BRANCH == "mainct"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
