@@ -53,10 +53,30 @@ Please comment in the template.
 
 #### 5. Refresh Token Credentials
 
-Token credentials are valid for 90 days.
-As long as the token credentials are valid, they can be refreshed by you (example for stage):
-https://stage.sw360.siemens.com/authorization/oauth/token?grant_type=refresh_token&refresh_token=[refresh_token]
+The Keycloak tokens are valid for 10 hours. Since it is a `client_credentials`
+grant and According to RFC6749 section 4.4.3 "A refresh token SHOULD NOT be
+included.". Therefore, the same is not required. You can generate as many tokens
+as you want from your existing credentials.
 
-When token credentials become invalid, they must be requested again via a new token request issue.
+You need not request new credentials unless you lost them and want us to rotate.
+The credentials are eternal, only generated tokens have a life span of 10 hours.
+
+<!--
+Please do not delete the following lines. They are required for token approver.
+-->
+<details>
+<summary>For Maintainers</summary>
+
+Approve with comment in following format:<br />
+`/approve-token target=staging-keycloak role=write user=user@siemens.com group=FT`
+
+| Key       | Allowed values                                                               |
+|-----------|------------------------------------------------------------------------------|
+| `target=` | `stage-oauth`, `production-oauth`, `staging-keycloak`, `production-keycloak` |
+| `user=`   | recipient's full Siemens email                                               |
+| `group=`  | department / org code (e.g. `GBS`, `FT-RPD`)                                 |
+| `role=`   | `read`, `write`                                                              |
+
+</details>
 
 /label ~token
