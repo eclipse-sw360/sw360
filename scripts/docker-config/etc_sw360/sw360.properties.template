@@ -119,13 +119,13 @@ svm.sw360.truststore.password=$SVM_SW360_TRUSTSTORE_PASSWORD
 svm.base.path=$SVM_API_BASE_PATH
 svm.api.root.path=/$SVM_API_ROOT_PATH
 
-svm.component.id=org.sw360.svm.component.id
-mainline.component.id=org.sw360.mainl.component.id
+svm.component.id=com.siemens.svm.component.id
+mainline.component.id=com.siemens.mainl.component.id
 svm.component.id.key=svm_component_id
-svm.short.status=org.sw360.svm.component.short.status
+svm.short.status=com.siemens.svm.component.short.status
 svm.short.status.key=short_status
-svm.scheduler.email=svm@sw360.org
-svm.monitoringlist.id=org.sw360.svm.monitoringlist.id
+svm.scheduler.email=svm.component.mapping@siemens.com
+svm.monitoringlist.id=com.siemens.svm.monitoringlist.id
 
 # ---------------------------------------
 # Scheduler Services
