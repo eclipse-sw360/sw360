@@ -296,7 +296,7 @@ sw360-image:
     IMAGE_TAG: "$CI_COMMIT_SHORT_SHA-$ARCH"
     ADDITIONAL_IMAGE_TAGS: latest
     DOCKERFILE: $CI_PROJECT_DIR/Dockerfile.internal
-    EXTRA_ARGUMENTS: --build-arg ARCH=$ARCH --build-arg CI_JOB_TOKEN=$CI_JOB_TOKEN --build-arg CI_MERGE_REQUEST_IID=$CI_MERGE_REQUEST_IID --snapshotMode=redo --verbosity=warn
+    EXTRA_ARGUMENTS: --build-arg ARCH=$ARCH --build-arg CI_JOB_TOKEN=$CI_JOB_TOKEN --build-arg CI_MERGE_REQUEST_IID=$CI_MERGE_REQUEST_IID --snapshot-mode=redo --verbosity=warn
     SINGLE_SNAPSHOT: true
     USE_CACHE: false
   needs:
