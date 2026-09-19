@@ -9,7 +9,7 @@
 #------------------------------------------------------------------------------
 # SW360 builder
 # Take most of the configurations as ARG, setup proxy and build sw360
-FROM maven:3-eclipse-temurin-21 as build
+FROM maven:3-eclipse-temurin-21 AS build
 
 ARG CI_JOB_TOKEN
 
