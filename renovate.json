@@ -23,6 +23,7 @@
       "matchPackageNames": [
         "debian",
         "maven",
+        "tomcat",
         "couchdb",
         "eclipse-sw360/sw360/keycloak",
         "awesome-ci/templates"
@@ -52,6 +53,29 @@
       ],
       "matchStrings": [
         "KC_VERSION:\\s+\\\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\\\""
+      ],
+      "depNameTemplate": "eclipse-sw360/sw360/keycloak",
+      "datasourceTemplate": "docker",
+      "registryUrlTemplate": "https://ghcr.io"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Dockerfile\\.internal$/"
+      ],
+      "matchStrings": [
+        "FROM\\s+(?<depName>maven):(?<currentValue>[^\\s]+)\\s+AS\\s+build",
+        "FROM\\s+(?<depName>tomcat):(?<currentValue>[^\\s]+)"
+      ],
+      "datasourceTemplate": "docker"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^Dockerfile\\.keycloak$/"
+      ],
+      "matchStrings": [
+        "ARG KC_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)"
       ],
       "depNameTemplate": "eclipse-sw360/sw360/keycloak",
       "datasourceTemplate": "docker",
