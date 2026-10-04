@@ -20,13 +20,9 @@ Please comment in the template.
 
 #### 1. Information from Requester
 
-- Requested environment(s):
-  - [ ] Staging (select one or more options below for staging)
-    - [ ] Legacy OAuth tokens (temporary; supported until Oct 4, 2026)
-    - [ ] Keycloak client_credentials tokens (recommended; supported now and after Oct 4, 2026)
-  - [ ] Production (select one or more options below for production)
-    - [ ] Legacy OAuth tokens (temporary; supported until Oct 4, 2026)
-    - [ ] Keycloak client_credentials tokens (recommended; supported now and after Oct 4, 2026)
+- Requested environment (please select only one at a time):
+  - [ ] Staging (select if you need staging credentials)
+  - [ ] Production (select if you need production credentials, requires approval from TPSM)
 - Your organization and/or the organization you prepare the clearing for:
 - Why do you need token credentials?:
 - Automation script you are using (name + repository/link if available):
@@ -68,14 +64,14 @@ Please do not delete the following lines. They are required for token approver.
 <summary>For Maintainers</summary>
 
 Approve with comment in following format:<br />
-`/approve-token target=staging-keycloak role=write user=user@siemens.com group=FT`
+`/approve-token target=staging role=write user=user@siemens.com group=FT`
 
-| Key       | Allowed values                                                               |
-|-----------|------------------------------------------------------------------------------|
-| `target=` | `stage-oauth`, `production-oauth`, `staging-keycloak`, `production-keycloak` |
-| `user=`   | recipient's full Siemens email                                               |
-| `group=`  | department / org code (e.g. `GBS`, `FT-RPD`)                                 |
-| `role=`   | `read`, `write`                                                              |
+| Key       | Allowed values                               |
+|-----------|----------------------------------------------|
+| `target=` | `staging`, `production`                      |
+| `user=`   | recipient's full Siemens email               |
+| `group=`  | department / org code (e.g. `GBS`, `FT-RPD`) |
+| `role=`   | `read`, `write`                              |
 
 </details>
 
