@@ -10,7 +10,6 @@
 package org.eclipse.sw360.datahandler.db;
 
 import org.eclipse.sw360.datahandler.thrift.users.UserSortColumn;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -18,7 +17,6 @@ import java.util.List;
 import static org.eclipse.sw360.nouveau.LuceneAwareCouchDbConnector.SCORE_SORTING_FIELD;
 import static org.junit.jupiter.api.Assertions.*;
 
-@Disabled("To be enabled when CouchDB has new release")
 class UserSearchHandlerTest {
 
     /**
