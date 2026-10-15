@@ -10,7 +10,6 @@
 package org.eclipse.sw360.datahandler.db;
 
 import org.eclipse.sw360.datahandler.thrift.licenses.LicenseSortColumn;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -22,7 +21,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-@Disabled("To be enabled when CouchDB has new release")
 class LicenseSearchHandlerTest {
 
     private static final String MATCH_ALL_QUERY = "*:*";
