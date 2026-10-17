@@ -30,11 +30,16 @@ SHELL ["/bin/bash", "-c"]
 
 WORKDIR $WORK_DIR
 
+# NOTE: the mirror <id> below (remote-repos) is used by utils/internal/create.sh
+# as MIRROR_REPO_ID for remote repository filtering; keep them in sync.
+# mirrorOf covers every repository except gitlab-maven: the rest modules declare
+# extra plugin repositories (repo.spring.io) that are not reachable from the
+# build, and each lookup there costs a connect timeout (minutes per pom).
 RUN mkdir -p ${BUILD_ARTIFACT_ROOT} ~/.m2/repository \
  && printf '<settings>\
     <mirrors>\
       <mirror>\
-        <mirrorOf>central</mirrorOf>\
+        <mirrorOf>*,!gitlab-maven</mirrorOf>\
         <name>remote-repos</name>\
         <url>https://devops.bt.siemens.com/artifactory/maven2-all</url>\
         <id>remote-repos</id>\
@@ -64,7 +69,8 @@ RUN if [ -n "$CI_MERGE_REQUEST_IID" ]; then \
         -DgenerateBackupPoms=false -DprocessAllModules=true --no-transfer-progress -q; \
     fi
 
-RUN pushd ${UTILS_DIR} \
+RUN set -o pipefail \
+ && pushd ${UTILS_DIR} \
  && chmod +x ./create.sh \
  && ./create.sh "$WORK_DIR" "$BUILD_WARS_DIR" "$BUILD_CONTEXT_DIR" "$RUNTIME_WARS_DIR" | tee download.sh \
  && chmod +x download.sh \
