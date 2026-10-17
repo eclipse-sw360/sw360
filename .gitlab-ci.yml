@@ -259,11 +259,13 @@ test:
     - |
       mvn -pl rest/resource-server test \
         --no-transfer-progress \
+        -Dmaven.test.redirectTestOutputToFile=true \
         -Dtest="org.eclipse.sw360.rest.resourceserver.architecture.*Test" \
         -Dbase.deploy.dir=${BUILD_ARTIFACT_ROOT}/tomcat
     - |
       mvn test \
         --no-transfer-progress \
+        -Dmaven.test.redirectTestOutputToFile=true \
         -Dbase.deploy.dir=${BUILD_ARTIFACT_ROOT}/tomcat \
         -DRunComponentVisibilityRestrictionTest=false \
         -DRunPrivateProjectAccessTest=false \
@@ -272,10 +274,13 @@ test:
         jacoco:report \
         -fae
     - mvn install -pl :build-configuration -am --no-transfer-progress -Dbase.deploy.dir=. -DskipTests
-    - mvn -pl :datahandler test --no-transfer-progress -Dtest=ProjectPermissionsVisibilityTest -DRunPrivateProjectAccessTest=true -DRunRestForceUpdateTest=true -Dbase.deploy.dir=. jacoco:report
-    - mvn -pl :backend-components test --no-transfer-progress -Dtest=BulkDeleteUtilTest -DRunPrivateProjectAccessTest=true -DRunBulkReleaseDeletingTest=true -Dbase.deploy.dir=. jacoco:report
+    - mvn -pl :datahandler test --no-transfer-progress -Dmaven.test.redirectTestOutputToFile=true -Dtest=ProjectPermissionsVisibilityTest -DRunPrivateProjectAccessTest=true -DRunRestForceUpdateTest=true -Dbase.deploy.dir=. jacoco:report
+    - mvn -pl :backend-components test --no-transfer-progress -Dmaven.test.redirectTestOutputToFile=true -Dtest=BulkDeleteUtilTest -DRunPrivateProjectAccessTest=true -DRunBulkReleaseDeletingTest=true -Dbase.deploy.dir=. jacoco:report
   artifacts:
     when: always
+    paths:
+      - "**/target/surefire-reports/**"
+      - "**/target/failsafe-reports/**"
     reports:
       junit:
         - "**/target/surefire-reports/TEST-*.xml"
