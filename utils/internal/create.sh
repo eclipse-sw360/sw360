@@ -113,11 +113,25 @@ XMLEOF
 
 EOF
 
-# For each war pom, resolve the GAV + canonical context path (<deploy.name>)
+# Resolve REST modules from Maven rather than scanning inactive source directories.
+rest_modules=$(mvn -N -q -DforceStdout help:evaluate \
+    -f "$PROJECT_ROOT/rest/pom.xml" -Dexpression=project.modules -Dstyle.color=never) || exit 1
+mapfile -t rest_module_names < <(printf '%s\n' "$rest_modules" \
+    | sed -n 's/.*<string>\([^<]*\)<\/string>.*/\1/p')
+if [ "${#rest_module_names[@]}" -eq 0 ]; then
+    echo "No active REST modules resolved from $PROJECT_ROOT/rest/pom.xml" >&2
+    exit 1
+fi
+war_roots=("$PROJECT_ROOT/backend")
+for module in "${rest_module_names[@]}"; do
+    war_roots+=("$PROJECT_ROOT/rest/$module")
+done
+
+# For each active war pom, resolve the GAV + canonical context path (<deploy.name>)
 # and emit a download_and_generate_context call. War modules that do not
 # declare a <deploy.name> are skipped with a warning (they have no stable
 # public URL anyway).
-find $PROJECT_ROOT/backend $PROJECT_ROOT/rest -name "pom.xml" -exec bash -c '
+find "${war_roots[@]}" -name "pom.xml" -exec bash -c '
     if grep -q "<packaging>war</packaging>" {}; then
         response=$(echo "\${project.groupId}:\${project.artifactId}:\${project.version}:war \${deploy.name}" | mvn -N -q -DforceStdout help:evaluate -f {} -Dstyle.color=never 2>/dev/null | sed -r "s/\x1B\[[0-9;]*[mK]//g")
         artifact=$(echo $response | awk -F " " "{print \$1}")
