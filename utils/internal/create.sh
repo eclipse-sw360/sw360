@@ -36,13 +36,31 @@ else
   RUNTIME_WARS_DIR="$4"
 fi
 
+# Pin the dependency plugin to the version managed by the root pom so the
+# filtered download step never needs plugin version/prefix metadata.
+dependency_plugin_version=$(mvn -N -q -DforceStdout help:evaluate \
+    -f "$PROJECT_ROOT/pom.xml" -Dexpression=maven-dependency-plugin.version -Dstyle.color=never \
+    | sed -r "s/\x1B\[[0-9;]*[mK]//g") || exit 1
+if ! [[ "$dependency_plugin_version" =~ ^[0-9][0-9A-Za-z.-]*$ ]]; then
+    echo "Could not resolve maven-dependency-plugin.version from $PROJECT_ROOT/pom.xml" >&2
+    exit 1
+fi
+
 cat <<EOF
 #!/bin/bash
 
 # Configuration
+GITLAB_REPO_ID="gitlab-maven"
 GITLAB_REPO="https://code.siemens.com/api/v4/projects/708/packages/maven"
+# Must match the <mirror><id> of the Artifactory mirror in ~/.m2/settings.xml
+# (see Dockerfile.internal); remote repository filter files are keyed by it.
+MIRROR_REPO_ID="\${MIRROR_REPO_ID:-remote-repos}"
+INTERNAL_GROUP_ID="org.eclipse.sw360"
 M2_REPO_PATH="\$HOME/.m2/repository"
+RRF_DIR="\$HOME/.m2/sw360-remote-repository-filters"
 EOF
+printf 'PROJECT_ROOT="%s"\n' "$PROJECT_ROOT"
+printf 'DEPENDENCY_PLUGIN="org.apache.maven.plugins:maven-dependency-plugin:%s"\n' "$dependency_plugin_version"
 printf 'DESTINATION_FOLDER="%s"\n' "$OUTPUT_DIRECTORY"
 printf 'CONTEXT_FOLDER="%s"\n' "$CONTEXT_DIRECTORY"
 printf 'RUNTIME_WARS_DIR="%s"\n' "$RUNTIME_WARS_DIR"
@@ -50,6 +68,50 @@ cat <<EOF
 
 # Create destination folders if they don't exist
 mkdir -p "\$DESTINATION_FOLDER" "\$CONTEXT_FOLDER"
+
+# Internal \$INTERNAL_GROUP_ID artifacts only live in the GitLab registry, but
+# Maven asks the Artifactory mirror first for every war, pom and parent pom,
+# which costs minutes of slow misses per war. Use Maven Resolver remote
+# repository filtering (groupId allow-lists) so that:
+#   * \$GITLAB_REPO_ID serves only \$INTERNAL_GROUP_ID, and
+#   * \$MIRROR_REPO_ID serves only groupIds already cached locally from it
+#     (dependency plugin, BOMs imported by the root pom), never
+#     \$INTERNAL_GROUP_ID.
+# Resolver only filters repositories that have a groupId-<repoId>.txt file.
+# With filtering on, a cached artifact is only usable if its origin repo is
+# allowed for its groupId, hence the mirror allow-list must cover the cache.
+rm -rf "\$RRF_DIR"
+mkdir -p "\$RRF_DIR"
+RRF_ARGS=(
+    -Daether.remoteRepositoryFilter.groupId=true
+    -Daether.remoteRepositoryFilter.groupId.basedir="\$RRF_DIR"
+)
+
+# Pre-warm (unfiltered): make sure the dependency plugin and the BOMs imported
+# by the root pom are in the local repository.
+echo "Pre-warming \$DEPENDENCY_PLUGIN and root pom imports"
+mvn --no-transfer-progress -q -N -f "\$PROJECT_ROOT/pom.xml" \\
+    "\$DEPENDENCY_PLUGIN:help" > /dev/null || {
+    echo "Failed to pre-warm \$DEPENDENCY_PLUGIN"
+    exit 1
+}
+
+# Derive the mirror allow-list from the local repository: every artifact
+# directory whose _remote.repositories says it came from \$MIRROR_REPO_ID
+# contributes its groupId (<groupPath>/<artifactId>/<version>/). Maven 3.9
+# records the origin as "<file>>repoId=", Maven 3.10+ as "<file>>repoId-<hash>=".
+mirror_filter="\$RRF_DIR/groupId-\$MIRROR_REPO_ID.txt"
+find "\$M2_REPO_PATH" -name _remote.repositories \\
+    -exec grep -lE ">\${MIRROR_REPO_ID//./\\\\.}(-[0-9a-f]+)?=" {} + 2>/dev/null \\
+    | sed -e "s|^\$M2_REPO_PATH/||" -e 's|/[^/]*/[^/]*/_remote\.repositories\$||' -e 's|/|.|g' \\
+    | grep -vxF "\$INTERNAL_GROUP_ID" | sort -u > "\$mirror_filter"
+if [ ! -s "\$mirror_filter" ]; then
+    echo "No artifacts cached from repository '\$MIRROR_REPO_ID' under \$M2_REPO_PATH."
+    echo "Check that MIRROR_REPO_ID matches the mirror id in ~/.m2/settings.xml."
+    exit 1
+fi
+echo "Allowing \$(wc -l < "\$mirror_filter") groupIds from \$MIRROR_REPO_ID, only \$INTERNAL_GROUP_ID from \$GITLAB_REPO_ID"
+printf '%s\n' "\$INTERNAL_GROUP_ID" > "\$RRF_DIR/groupId-\$GITLAB_REPO_ID.txt"
 
 # Download a war from the GitLab Maven repo into \$DESTINATION_FOLDER under its
 # upstream filename (<artifactId>-<version>.war) and write a Tomcat per-context
@@ -61,10 +123,10 @@ download_and_generate_context() {
 
     echo "Downloading artifact: \$artifact"
 
-    mvn --no-transfer-progress dependency:get \\
+    mvn --no-transfer-progress "\${RRF_ARGS[@]}" "\$DEPENDENCY_PLUGIN:get" \\
         -Dartifact="\$artifact" \\
         -Dtransitive=false \\
-        -DremoteRepositories=gitlab-maven::::\$GITLAB_REPO
+        -DremoteRepositories=\$GITLAB_REPO_ID::::\$GITLAB_REPO
 
     if [ \$? -ne 0 ]; then
         echo "Failed to download artifact: \$artifact"
@@ -126,6 +188,6 @@ find $PROJECT_ROOT/backend $PROJECT_ROOT/rest -name "pom.xml" -exec bash -c '
             echo "# WARN: {} declares <packaging>war</packaging> but no <deploy.name>; skipping" 1>&2
             exit 0
         fi
-        echo "download_and_generate_context \"$artifact\" \"$context_path\""
+        echo "download_and_generate_context \"$artifact\" \"$context_path\" || exit 1"
     fi
 ' \;
