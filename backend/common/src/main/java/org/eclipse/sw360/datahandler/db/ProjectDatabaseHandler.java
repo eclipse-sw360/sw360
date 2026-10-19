@@ -2245,6 +2245,7 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
             Set<String> emails = nullToEmptySet(p.getSecurityResponsibles());
             Set<String> gids = emails
                     .stream()
+                    .map(String::toLowerCase)
                     .map(gidsByEmail::get)
                     .filter(Objects::nonNull)
                     .filter(s -> PLAUSIBLE_GID_REGEXP.matcher(s).matches())
@@ -2336,10 +2337,10 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
                         (map, user) -> {
                             String id = user.getExternalid();
                             if (user.getEmail() != null) {
-                                map.put(user.getEmail(), id);
+                                map.put(user.getEmail().toLowerCase(Locale.ROOT), id);
                             }
                             nullToEmptySet(user.getFormerEmailAddresses())
-                                    .forEach(email -> map.put(email, id));
+                                    .forEach(email -> map.put(email.toLowerCase(Locale.ROOT), id));
                         },
                         Map::putAll
                 );
