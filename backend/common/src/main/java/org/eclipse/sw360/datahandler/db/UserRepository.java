@@ -55,11 +55,15 @@ public class UserRepository extends SummaryAwareRepository<User> {
             "}";
     private static final String BYEMAIL = "function(doc) { " +
             "  if (doc.type == 'user') {" +
-            "    emit(doc.email, doc._id); " +
+            "    if (doc.email && doc.email.length > 0) {" +
+            "      emit(doc.email.toLowerCase(), doc._id); " +
+            "    }" +
             "    if (doc.formerEmailAddresses && Array.isArray(doc.formerEmailAddresses)) {" +
             "      var arr = doc.formerEmailAddresses;" +
             "      for (var i = 0; i < arr.length; i++){" +
-            "        emit(arr[i], doc._id);" +
+            "        if (arr[i] && arr[i].length > 0) {" +
+            "          emit(arr[i].toLowerCase(), doc._id);" +
+            "        }" +
             "      }" +
             "    }" +
             "  }" +
@@ -169,7 +173,7 @@ public class UserRepository extends SummaryAwareRepository<User> {
     }
 
     public User getByEmail(String email) {
-        final Set<String> userIds = queryForIdsAsValue("byEmail", email);
+        final Set<String> userIds = queryForIdsAsValue("byEmail", email.toLowerCase(Locale.ROOT));
         return getUserFromIds(userIds);
     }
 
