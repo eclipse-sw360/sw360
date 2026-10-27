@@ -18,6 +18,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.thrift.TException;
 import org.apache.thrift.transport.TTransportException;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
+import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.thrift.*;
 import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
@@ -37,6 +38,7 @@ import org.eclipse.sw360.datahandler.thrift.vulnerabilities.VulnerabilityDTO;
 import org.eclipse.sw360.rest.resourceserver.core.AwareOfRestServices;
 import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
 import org.eclipse.sw360.rest.resourceserver.core.RestControllerHelper;
+import org.eclipse.sw360.rest.resourceserver.core.RestExceptionHandler.ConflictWithDetailsException;
 import org.eclipse.sw360.rest.resourceserver.vulnerability.Sw360VulnerabilityService;
 import org.eclipse.sw360.rest.resourceserver.project.Sw360ProjectService;
 import org.jetbrains.annotations.NotNull;
@@ -160,6 +162,11 @@ public class Sw360ComponentService implements AwareOfRestServices<Component> {
             component.setAdditionalData(sortedAdditionalData);
             return component;
         } else if (documentRequestSummary.getRequestStatus() == AddDocumentRequestStatus.DUPLICATE) {
+            if (SW360Constants.DUPLICATE_COMPONENT_BY_VCS.equals(documentRequestSummary.getMessage())) {
+                throw duplicateVcsConflict(component.getVcs(), documentRequestSummary.isSetId()
+                        ? Collections.singleton(documentRequestSummary.getId())
+                        : Collections.emptySet());
+            }
             throw new DataIntegrityViolationException("sw360 component with name '" + component.getName() + "' already exists.");
         } else if (documentRequestSummary.getRequestStatus() == AddDocumentRequestStatus.INVALID_INPUT) {
             throw new BadRequestClientException("Dependent document Id/ids not valid.");
@@ -183,6 +190,9 @@ public class Sw360ComponentService implements AwareOfRestServices<Component> {
             throw new BadRequestClientException("Component name field cannot be empty or contain only whitespace character");
         } else if (requestStatus == RequestStatus.DUPLICATE_ATTACHMENT) {
             throw new RuntimeException("Multiple attachments with same name or content cannot be present in attachment list.");
+        } else if (requestStatus == RequestStatus.DUPLICATE_VCS) {
+            Set<String> duplicateIds = sw360ComponentClient.getComponentIdsByVCS(component.getVcs());
+            throw duplicateVcsConflict(component.getVcs(), duplicateIds);
         } else if (requestStatus == RequestStatus.DUPLICATE) {
             throw new HttpClientErrorException(HttpStatus.CONFLICT,
                     "A component with the same name already exists.");
@@ -190,6 +200,14 @@ public class Sw360ComponentService implements AwareOfRestServices<Component> {
             throw new RuntimeException("sw360 component with name '" + component.getName() + " cannot be updated.");
         }
         return requestStatus;
+    }
+
+    private ConflictWithDetailsException duplicateVcsConflict(String vcs, Set<String> duplicateIds) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        details.put("vcs", vcs);
+        details.put("componentIds", duplicateIds == null ? Collections.emptyList() : new ArrayList<>(duplicateIds));
+        return new ConflictWithDetailsException(
+                "The VCS/Repository URL '" + vcs + "' is already used by another component.", details);
     }
 
     public RequestStatus deleteComponent(String componentId, User sw360User) throws TException {
