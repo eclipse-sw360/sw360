@@ -21,8 +21,7 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -132,6 +131,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
@@ -180,7 +180,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
     public static final String PROJECTS_URL = "/projects";
     public static final String SW360_ATTACHMENT_USAGES = "sw360:attachmentUsages";
     private static final Logger log = LogManager.getLogger(ProjectController.class);
-    private static final Gson GSON = new Gson();
+
     private static final TSerializer THRIFT_JSON_SERIALIZER = getJsonSerializer();
     private static final ImmutableMap<Project._Fields, String> mapOfFieldsTobeEmbedded = ImmutableMap.<Project._Fields, String>builder()
             .put(Project._Fields.EXTERNAL_URLS, "externalUrls")
@@ -241,6 +241,9 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
 
     @NonNull
     private final com.fasterxml.jackson.databind.Module sw360Module;
+
+    @NonNull
+    private final ObjectMapper objectMapper;
 
     @Operation(
             summary = "List all of the service's projects.",
@@ -2214,7 +2217,8 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
     @Operation(
             summary = "Save attachment usages and ignored licenses",
             description = "Pass an array of string in request body along with optional ignored license data.",
-            tags = {"Projects"}
+            tags = {"Projects"},
+            deprecated = true
     )
     @ApiResponses(value = {
             @ApiResponse(responseCode = "201", description = "AttachmentUsages Saved Successfully.",
@@ -2252,6 +2256,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             )
     })
     @PostMapping(value = PROJECTS_URL + "/{id}/saveAttachmentUsages")
+    @Deprecated
     public ResponseEntity<?> saveAttachmentUsages(
             @Parameter(description = "Project ID.")
             @PathVariable("id") String id,
@@ -2392,7 +2397,124 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
     }
 
 
+    @PreAuthorize("hasAuthority('WRITE')")
+    @Operation(
+            description = "Update attachment usages for project.",
+            tags = {"Projects"}
+    )
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "AttachmentUsages Saved Successfully."),
+            @ApiResponse(
+                    responseCode = "403", description = "No write permission for project.",
+                    content = {
+                            @Content(mediaType = "application/json",
+                                    examples = @ExampleObject(
+                                            value = "{\"message\": \"No write permission for project\"}"
+                                    ))
+                    }),
+            @ApiResponse(
+                    responseCode = "400", description = "Not a valid attachment type OR release does not belong to project.",
+                    content = {
+                            @Content(mediaType = "application/json",
+                                    examples = @ExampleObject(
+                                            value = "{\"message\": \"Not a valid attachment type OR release does not belong to project\"}"
+                                    ))
+                    }
+            ),
+            @ApiResponse(
+                    responseCode = "500", description = "Internal Server Error.",
+                    content = {
+                            @Content(mediaType = "application/json",
+                                    examples = @ExampleObject(
+                                            value = "{\"message\": \"Saving attachment usages for project 123456 failed\"}"
+                                    ))
+                    }
+            )
+    })
+    @PutMapping(value = PROJECTS_URL + "/{id}/attachmentUsage")
+    public ResponseEntity<?> attachmentUsages(
+            @Parameter(description = "Project ID.")
+            @PathVariable("id") String id,
+            @RequestBody List<AttachmentUsage> attachmentUsages
+    ) throws TException {
+        final Source usedBy = Source.projectId(id);
+        final User user = restControllerHelper.getSw360UserFromAuthentication();
+        final Project project = projectService.getProjectForUserById(id, user);
+        try {
+            if (PermissionUtils.makePermission(project, user).isActionAllowed(RequestedAction.WRITE)) {
+                Map<String, Release> allReleasesOfProject = projectService.getReleasesForLicenseClearing(
+                        id, user, true, null, null, null).stream()
+                    .filter(Objects::nonNull)
+                    .filter(release -> release.getId() != null)
+                    .collect(Collectors.toMap(Release::getId, Function.identity()));
+                List<String> validationWarnings = projectService.validateUsages(attachmentUsages, allReleasesOfProject);
 
+                List<AttachmentUsage> allUsagesByProject = projectService.getUsedAttachments(usedBy, null);
+                Comparator<AttachmentUsage> usageComparator = Comparator
+                        .comparing(AttachmentUsage::getAttachmentContentId)
+                        .thenComparing(AttachmentUsage::getOwner)
+                        .thenComparing(AttachmentUsage::getUsedBy)
+                        .thenComparing(AttachmentUsage::getUsageData);
+                List<AttachmentUsage> sortedExistingUsages = new ArrayList<>(allUsagesByProject);
+                sortedExistingUsages.sort(usageComparator);
+                List<AttachmentUsage> sortedRequestedUsages = new ArrayList<>(attachmentUsages);
+                sortedRequestedUsages.sort(usageComparator);
+
+                List<AttachmentUsage> usagesToDelete = new ArrayList<>();
+                List<AttachmentUsage> usagesToCreate = new ArrayList<>();
+                int existingIndex = 0;
+                int requestedIndex = 0;
+                while (existingIndex < sortedExistingUsages.size()
+                        || requestedIndex < sortedRequestedUsages.size()) {
+                    if (existingIndex == sortedExistingUsages.size()) {
+                        usagesToCreate.add(sortedRequestedUsages.get(requestedIndex++));
+                    } else if (requestedIndex == sortedRequestedUsages.size()) {
+                        usagesToDelete.add(sortedExistingUsages.get(existingIndex++));
+                    } else {
+                        AttachmentUsage existingUsage = sortedExistingUsages.get(existingIndex);
+                        AttachmentUsage requestedUsage = sortedRequestedUsages.get(requestedIndex);
+                        int comparison = usageComparator.compare(existingUsage, requestedUsage);
+                        if (comparison < 0) {
+                            usagesToDelete.add(existingUsage);
+                            existingIndex++;
+                        } else if (comparison > 0) {
+                            usagesToCreate.add(requestedUsage);
+                            requestedIndex++;
+                        } else {
+                            while (existingIndex < sortedExistingUsages.size()
+                                    && usageComparator.compare(existingUsage,
+                                            sortedExistingUsages.get(existingIndex)) == 0) {
+                                existingIndex++;
+                            }
+                            while (requestedIndex < sortedRequestedUsages.size()
+                                    && usageComparator.compare(requestedUsage,
+                                            sortedRequestedUsages.get(requestedIndex)) == 0) {
+                                requestedIndex++;
+                            }
+                        }
+                    }
+                }
+                if (!usagesToDelete.isEmpty()) {
+                    projectService.deleteAttachmentUsages(usagesToDelete);
+                }
+                if (!usagesToCreate.isEmpty()) {
+                    usagesToCreate.forEach(AttachmentUsage::unsetId);
+                    projectService.makeAttachmentUsages(usagesToCreate);
+                }
+                Map<String, Object> responseBody = new HashMap<>();
+                responseBody.put("message", "AttachmentUsages updated successfully");
+                if (!validationWarnings.isEmpty()) {
+                    responseBody.put("warnings", validationWarnings);
+                }
+                return new ResponseEntity<>(responseBody, HttpStatus.OK);
+            } else {
+                throw new AccessDeniedException("No write permission for project");
+            }
+        } catch (TException e) {
+            log.error(e);
+            throw new SW360Exception("Updating attachment usages for project " + id + " failed");
+        }
+    }
 
     @Operation(
             description = "Get all attachmentUsages of the projects.",
@@ -2661,7 +2783,12 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             }
 
             String jsonMessage = requestSummary.getMessage();
-            messageMap = GSON.fromJson(jsonMessage, Map.class);
+            try {
+                messageMap = objectMapper.readValue(jsonMessage, new TypeReference<Map<String, String>>() {});
+            } catch (JsonProcessingException e) {
+                log.error("Failed to parse SBOM import response", e);
+                throw new BadRequestClientException("Invalid SBOM response");
+            }
             projectId = messageMap.get("projectId");
 
             if (requestSummary.getRequestStatus() == RequestStatus.DUPLICATE) {
@@ -2731,7 +2858,13 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
         }
 
         String jsonMessage = requestSummary.getMessage();
-        messageMap = GSON.fromJson(jsonMessage, Map.class);
+        try{
+            messageMap = objectMapper.readValue(jsonMessage, new TypeReference<Map<String, String>>() {});
+        } catch (JsonProcessingException e) {
+            log.error("Failed to parse SBOM import response", e);
+            throw new BadRequestClientException("Invalid SBOM Response");
+        }
+
         projectId = messageMap.get("projectId");
 
         if (requestSummary.getRequestStatus() == RequestStatus.DUPLICATE) {
@@ -3137,9 +3270,9 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
     public void getUserProjectCount(HttpServletResponse response) throws TException {
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         try {
-            JsonObject resultJson = new JsonObject();
-            resultJson.addProperty("status", "success");
-            resultJson.addProperty("count", projectService.getMyAccessibleProjectCounts(sw360User));
+            ObjectNode resultJson = objectMapper.createObjectNode();
+            resultJson.put("status", "success");
+            resultJson.put("count", projectService.getMyAccessibleProjectCounts(sw360User));
             response.getWriter().write(resultJson.toString());
         } catch (IOException e) {
             throw new SW360Exception(e.getMessage());
@@ -3159,8 +3292,8 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             response.setContentType("application/json; charset=UTF-8");
             response.setCharacterEncoding("UTF-8");
             String licenseHeaderText = projectService.getLicenseInfoHeaderText();
-            JsonObject resultJson = new JsonObject();
-            resultJson.addProperty("licenseInfoHeaderText", licenseHeaderText);
+            ObjectNode resultJson = objectMapper.createObjectNode();
+            resultJson.put("licenseInfoHeaderText", licenseHeaderText);
             response.getWriter().write(resultJson.toString());
         } catch (IOException e) {
             throw new SW360Exception(e.getMessage());
@@ -3291,9 +3424,9 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
         int releaseCount = clearingInfo.newRelease + clearingInfo.sentToClearingTool + clearingInfo.underClearing + clearingInfo.reportAvailable + clearingInfo.scanAvailable + clearingInfo.approved;
         int approvedCount = clearingInfo.approved;
         try {
-            JsonObject row = new JsonObject();
-            row.addProperty("releaseCount", releaseCount);
-            row.addProperty("approvedCount", approvedCount);
+            ObjectNode row = objectMapper.createObjectNode();
+            row.put("releaseCount", releaseCount);
+            row.put("approvedCount", approvedCount);
             response.getWriter().write(row.toString());
         } catch (IOException e) {
             throw new SW360Exception(e.getMessage());
@@ -3319,7 +3452,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
 
         List<Project> projects = projectService.getClearingInfoForProjects(projectIds, sw360User);
 
-        JsonObject result = new JsonObject();
+        ObjectNode result = objectMapper.createObjectNode();
         for (Project proj : projects) {
             ReleaseClearingStateSummary clearingInfo = proj.getReleaseClearingStateSummary();
             if (clearingInfo != null) {
@@ -3328,10 +3461,10 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                         + clearingInfo.scanAvailable + clearingInfo.approved;
                 int approvedCount = clearingInfo.approved;
 
-                JsonObject row = new JsonObject();
-                row.addProperty("releaseCount", releaseCount);
-                row.addProperty("approvedCount", approvedCount);
-                result.add(proj.getId(), row);
+                ObjectNode row = objectMapper.createObjectNode();
+                row.put("releaseCount", releaseCount);
+                row.put("approvedCount", approvedCount);
+                result.set(proj.getId(), row);
             }
         }
 
@@ -3368,13 +3501,13 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
         int releaseCount = clearingInfo.newRelease + clearingInfo.sentToClearingTool + clearingInfo.underClearing + clearingInfo.reportAvailable + clearingInfo.approved;
 
         try {
-            JsonObject row = new JsonObject();
-            row.addProperty("newClearing",clearingInfo.newRelease);
-            row.addProperty("underClearing",clearingInfo.underClearing);
-            row.addProperty("sentToClearingTool",clearingInfo.sentToClearingTool);
-            row.addProperty("reportAvailable",clearingInfo.reportAvailable);
-            row.addProperty("approved",clearingInfo.approved);
-            row.addProperty("totalReleases", releaseCount);
+            ObjectNode row = objectMapper.createObjectNode();
+            row.put("newClearing",clearingInfo.newRelease);
+            row.put("underClearing",clearingInfo.underClearing);
+            row.put("sentToClearingTool",clearingInfo.sentToClearingTool);
+            row.put("reportAvailable",clearingInfo.reportAvailable);
+            row.put("approved",clearingInfo.approved);
+            row.put("totalReleases", releaseCount);
             response.getWriter().write(row.toString());
         } catch (IOException e) {
             throw new SW360Exception(e.getMessage());
@@ -4492,7 +4625,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                     uniqueDependencyNetwork.add(releaseNode);
                 }
             }
-            project.setReleaseRelationNetwork(GSON.toJson(uniqueDependencyNetwork));
+            project.setReleaseRelationNetwork(objectMapper.writeValueAsString(uniqueDependencyNetwork));
         }
         else {
             project.setReleaseRelationNetwork(null);
