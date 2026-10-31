@@ -217,6 +217,7 @@ build:
         mvn_target="install"
       fi
 
+    - |
       mvn clean "${mvn_target}" \
         --no-transfer-progress \
         -P deploy \
