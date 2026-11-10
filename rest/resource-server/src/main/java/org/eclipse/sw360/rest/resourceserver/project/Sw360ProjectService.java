@@ -15,6 +15,7 @@ package org.eclipse.sw360.rest.resourceserver.project;
 import com.google.common.collect.ImmutableSet;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.thrift.TException;
@@ -31,6 +32,7 @@ import org.eclipse.sw360.datahandler.thrift.licenses.ObligationLevel;
 import org.eclipse.sw360.datahandler.thrift.projects.ClearingRequest;
 import org.eclipse.sw360.datahandler.thrift.PaginationData;
 import org.eclipse.sw360.datahandler.thrift.ProjectReleaseRelationship;
+import org.eclipse.sw360.datahandler.thrift.ProjectPackageRelationship;
 import org.eclipse.sw360.datahandler.thrift.ReleaseRelationship;
 import org.eclipse.sw360.datahandler.thrift.RequestStatus;
 import org.eclipse.sw360.datahandler.thrift.RequestSummary;
@@ -62,6 +64,7 @@ import org.eclipse.sw360.datahandler.thrift.projects.ProjectService;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectProjectRelationship;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectRelationship;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectSortColumn;
+import org.eclipse.sw360.datahandler.thrift.projects.ProjectState;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.eclipse.sw360.rest.resourceserver.core.AwareOfRestServices;
@@ -833,6 +836,64 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
     public ObligationList getObligationData(String linkedObligationId, User user) throws TException {
         ProjectService.Iface sw360ProjectClient = getThriftProjectClient();
         return sw360ProjectClient.getLinkedObligations(linkedObligationId, user);
+    }
+
+    public static boolean shouldCopyOption(Map<String, Object> requestBody, String optionName, boolean defaultValue) {
+        if (!requestBody.containsKey(optionName)) {
+            return defaultValue;
+        }
+        Object value = requestBody.get(optionName);
+        if (!(value instanceof Boolean copyOption)) {
+            throw new BadRequestClientException("Field " + optionName + " must be a boolean");
+        }
+        return copyOption;
+    }
+
+    public static void restorePackagesForDuplicate(Project duplicatedProject,
+            Map<String, ProjectPackageRelationship> sourcePackageIds, boolean copyPackages) {
+        if (!copyPackages || sourcePackageIds == null) {
+            duplicatedProject.unsetPackageIds();
+            return;
+        }
+        duplicatedProject.setPackageIds(sourcePackageIds);
+    }
+
+    public static void normalizeStateForDuplicatedProject(Project duplicatedProject, boolean copyAttachments) {
+        duplicatedProject.setState(ProjectState.ACTIVE);
+        duplicatedProject.unsetPhaseOutSince();
+        duplicatedProject.unsetModifiedBy();
+        duplicatedProject.unsetModifiedOn();
+        duplicatedProject.unsetId();
+        duplicatedProject.unsetRevision();
+        if (!copyAttachments) {
+            duplicatedProject.unsetAttachments();
+        }
+        duplicatedProject.unsetClearingRequestId();
+        duplicatedProject.setClearingState(ProjectClearingState.OPEN);
+        duplicatedProject.unsetLinkedObligationId();
+    }
+
+    public RequestStatus copyLinkedObligations(String sourceObligationId, String targetProjectId, User user)
+            throws TException {
+        if (StringUtils.isBlank(targetProjectId)) {
+            throw new IllegalStateException("Created project has no ID; obligations cannot be copied");
+        }
+        ProjectService.Iface projectClient = getThriftProjectClient();
+        ObligationList sourceObligations = projectClient.getLinkedObligations(sourceObligationId, user);
+        if (sourceObligations == null) {
+            throw new IllegalStateException("Unable to retrieve obligations " + sourceObligationId);
+        }
+
+        ObligationList copiedObligations = sourceObligations.deepCopy();
+        copiedObligations.unsetId();
+        copiedObligations.unsetRevision();
+        copiedObligations.setProjectId(targetProjectId);
+        RequestStatus status = projectClient.addLinkedObligations(copiedObligations, user);
+        if (status != RequestStatus.SUCCESS) {
+            throw new IllegalStateException(
+                    "Unable to copy obligations to project " + targetProjectId + "; status: " + status);
+        }
+        return status;
     }
 
     public Map<String, ObligationStatusInfo> setObligationsFromAdminSection(User user, Map<String, ObligationStatusInfo> obligationStatusMap,
