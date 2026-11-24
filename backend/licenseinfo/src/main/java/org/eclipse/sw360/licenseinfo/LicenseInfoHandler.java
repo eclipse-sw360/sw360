@@ -50,6 +50,10 @@ import org.apache.thrift.TException;
 import java.net.MalformedURLException;
 import java.util.*;
 import java.util.Map.Entry;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -67,6 +71,10 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
     private static final Logger LOGGER = LogManager.getLogger(LicenseInfoHandler.class);
     private static final int CACHE_TIMEOUT_MINUTES = 15;
     private static final int CACHE_MAX_ITEMS = 100;
+    /** Number of releases/attachments handed to the worker threads at once when generating a report. */
+    private static final int REPORT_BATCH_SIZE = 100;
+    /** Upper bound of worker threads used to fetch releases and parse attachments for one report. */
+    private static final int REPORT_PARALLELISM = Math.max(2, Math.min(8, Runtime.getRuntime().availableProcessors()));
     private static final String DEFAULT_LICENSE_INFO_HEADER_FILE = "/DefaultLicenseInfoHeader.txt";
     private static final String DEFAULT_LICENSE_INFO_TEXT = SW360Utils.dropCommentedLine(LicenseInfoHandler.class, DEFAULT_LICENSE_INFO_HEADER_FILE);
     private static final String DEFAULT_OBLIGATIONS_FILE = "/DefaultObligations.txt";
@@ -926,14 +934,79 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
 
     protected Map<Release, Map<String, Boolean>> mapKeysToReleases(
             Map<String, Map<String, Boolean>> releaseIdsToAttachmentIds, User user) throws TException {
+        List<Entry<String, Map<String, Boolean>>> entries = new ArrayList<>(releaseIdsToAttachmentIds.entrySet());
+        List<Release> releases = processInBatches("Fetching releases", entries,
+                entry -> componentDatabaseHandler.getRelease(entry.getKey(), user));
         Map<Release, Map<String, Boolean>> result = Maps.newHashMap();
-        try {
-            releaseIdsToAttachmentIds.forEach((relId, attIds) -> wrapTException(
-                    () -> result.put(componentDatabaseHandler.getRelease(relId, user), attIds)));
-        } catch (WrappedTException exception) {
-            throw exception.getCause();
+        for (int i = 0; i < entries.size(); i++) {
+            result.put(releases.get(i), entries.get(i).getValue());
         }
         return result;
+    }
+
+    @FunctionalInterface
+    private interface TExceptionFunction<T, R> {
+        R apply(T item) throws TException;
+    }
+
+    private record AttachmentTask(Release release, String attachmentContentId, boolean includeConcludedLicense,
+            Set<LicenseNameWithText> licensesToExclude) {
+    }
+
+    /**
+     * Applies the function to all items using a bounded number of worker threads, handing the items over
+     * in batches. The result order matches the item order, so the outcome is identical to a sequential run.
+     * The first failure aborts the remaining work and is rethrown to the caller.
+     */
+    private <T, R> List<R> processInBatches(String description, List<T> items, TExceptionFunction<T, R> function)
+            throws TException {
+        List<R> results = new ArrayList<>(items.size());
+        if (items.size() <= 1) {
+            for (T item : items) {
+                results.add(function.apply(item));
+            }
+            return results;
+        }
+
+        final long startTime = System.currentTimeMillis();
+        ExecutorService executor = Executors.newFixedThreadPool(Math.min(REPORT_PARALLELISM, items.size()));
+        try {
+            for (int start = 0; start < items.size(); start += REPORT_BATCH_SIZE) {
+                List<T> batch = items.subList(start, Math.min(start + REPORT_BATCH_SIZE, items.size()));
+                List<Future<R>> futures = new ArrayList<>(batch.size());
+                for (T item : batch) {
+                    futures.add(executor.submit(() -> function.apply(item)));
+                }
+                for (Future<R> future : futures) {
+                    results.add(future.get());
+                }
+                if (items.size() > REPORT_BATCH_SIZE) {
+                    LOGGER.info("{}: {}/{} done after {} ms", description, results.size(), items.size(),
+                            System.currentTimeMillis() - startTime);
+                }
+            }
+        } catch (ExecutionException e) {
+            Throwable cause = e.getCause();
+            if (cause instanceof TException tException) {
+                throw tException;
+            }
+            if (cause instanceof WrappedTException wrapped) {
+                throw wrapped.getCause();
+            }
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new TException(description + " failed: " + cause, cause);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new TException(description + " was interrupted", e);
+        } finally {
+            executor.shutdownNow();
+        }
+        return results;
     }
 
     protected void filterEmptyLicenses(List<LicenseInfoParsingResult> results) {
@@ -949,38 +1022,49 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
 
     protected Collection<LicenseInfoParsingResult> getAllReleaseLicenseInfos(Map<Release, Map<String,Boolean>> releaseToSelectedAttachmentIds,
             User user, Map<String, Set<LicenseNameWithText>> excludedLicensesPerAttachment) throws TException {
-        List<LicenseInfoParsingResult> results = Lists.newArrayList();
-
+        List<AttachmentTask> tasks = Lists.newArrayList();
         for (Entry<Release, Map<String,Boolean>> entry : releaseToSelectedAttachmentIds.entrySet()) {
             for (Entry<String, Boolean> attachmentIdUseLicenseInfoFromFileEntry : entry.getValue().entrySet()) {
                 String attachmentContentId = attachmentIdUseLicenseInfoFromFileEntry.getKey();
                 if (attachmentContentId != null) {
                     Set<LicenseNameWithText> licencesToExclude = excludedLicensesPerAttachment.getOrDefault(attachmentContentId,
                             Sets.newHashSet());
-                    List<LicenseInfoParsingResult> parsedLicenses = getLicenseInfoForAttachment(entry.getKey(),
-                            attachmentContentId, attachmentIdUseLicenseInfoFromFileEntry.getValue(), user);
-
-                    results.addAll(
-                            parsedLicenses.stream().map(result -> filterLicenses(result, licencesToExclude)).collect(Collectors.toList()));
+                    tasks.add(new AttachmentTask(entry.getKey(), attachmentContentId,
+                            attachmentIdUseLicenseInfoFromFileEntry.getValue(), licencesToExclude));
                 }
             }
         }
 
+        List<List<LicenseInfoParsingResult>> parsedPerAttachment = processInBatches("Parsing license info", tasks,
+                task -> {
+                    List<LicenseInfoParsingResult> parsedLicenses = getLicenseInfoForAttachment(task.release(),
+                            task.attachmentContentId(), task.includeConcludedLicense(), user);
+                    return parsedLicenses.stream()
+                            .map(result -> filterLicenses(result, task.licensesToExclude()))
+                            .collect(Collectors.toList());
+                });
+
+        List<LicenseInfoParsingResult> results = Lists.newArrayList();
+        parsedPerAttachment.forEach(results::addAll);
         return results;
     }
 
     private Collection<ObligationParsingResult> getAllReleaseObligations(Map<Release, Map<String,Boolean>> releaseToSelectedAttachmentIds, User user)
             throws TException {
-        List<ObligationParsingResult> results = Lists.newArrayList();
-
+        List<AttachmentTask> tasks = Lists.newArrayList();
         for (Entry<Release, Map<String,Boolean>> entry : releaseToSelectedAttachmentIds.entrySet()) {
             for (String attachmentContentId : entry.getValue().keySet()) {
                 if (attachmentContentId != null) {
-                    results.addAll(getObligationsForAttachment(entry.getKey(), attachmentContentId, user));
+                    tasks.add(new AttachmentTask(entry.getKey(), attachmentContentId, false, Collections.emptySet()));
                 }
             }
         }
 
+        List<List<ObligationParsingResult>> obligationsPerAttachment = processInBatches("Parsing obligations",
+                tasks, task -> getObligationsForAttachment(task.release(), task.attachmentContentId(), user));
+
+        List<ObligationParsingResult> results = Lists.newArrayList();
+        obligationsPerAttachment.forEach(results::addAll);
         return results;
     }
 

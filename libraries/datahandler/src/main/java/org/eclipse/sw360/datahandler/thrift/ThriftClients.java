@@ -20,6 +20,7 @@ import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
 import org.apache.hc.client5.http.impl.routing.DefaultProxyRoutePlanner;
 import org.apache.hc.core5.http.HttpHost;
+import org.apache.hc.core5.http.io.SocketConfig;
 import org.apache.hc.core5.pool.PoolStats;
 import org.apache.hc.core5.util.TimeValue;
 import org.apache.hc.core5.util.Timeout;
@@ -161,7 +162,7 @@ public class ThriftClients {
         BACKEND_PROXY_URL = props.getProperty("backend.proxy.url", null);
         // maximum timeout for connecting and reading
         THRIFT_CONNECTION_TIMEOUT = Integer.parseInt(props.getProperty("backend.timeout.connection", "5000"));
-        THRIFT_READ_TIMEOUT = Integer.parseInt(props.getProperty("backend.timeout.read", "600000"));
+        THRIFT_READ_TIMEOUT = Integer.parseInt(props.getProperty("backend.timeout.read", "1800000"));
 
         THRIFT_MAX_MESSAGE_SIZE = Integer.parseInt(props.getProperty("backend.thrift.max.message.size", String.valueOf(TConfiguration.DEFAULT_MAX_MESSAGE_SIZE)));
         THRIFT_MAX_FRAME_SIZE = Integer.parseInt(props.getProperty("backend.thrift.max.frame.size", String.valueOf(TConfiguration.DEFAULT_MAX_FRAME_SIZE)));
@@ -220,9 +221,11 @@ public class ThriftClients {
         final TConfiguration thriftConfigure = TConfiguration.custom()
                 .setMaxMessageSize(THRIFT_MAX_MESSAGE_SIZE)
                 .setMaxFrameSize(THRIFT_MAX_FRAME_SIZE).build();
-        // Connect/response timeouts are configured on the shared pooled client
-        // (ConnectionConfig / RequestConfig); the deprecated per-transport
-        // setConnectTimeout/setReadTimeout setters are intentionally not used.
+        // Connect timeout is configured via ConnectionConfig and the read timeout via
+        // SocketConfig on the shared connection manager (see createSharedConnectionManager());
+        // the deprecated per-transport setConnectTimeout/setReadTimeout setters on THttpClient
+        // are intentionally not used (and would have no effect on the pooled-HttpClient code
+        // path in Thrift's THttpClient.flushUsingHttpClient() regardless).
         return new THttpClient(thriftConfigure, destinationAddress, SHARED_HTTP_CLIENT);
     }
 
@@ -235,6 +238,20 @@ public class ThriftClients {
      * ({@code setTimeToLive} / {@code setValidateAfterInactivity}) rather than
      * the deprecated {@code evictExpiredConnections} / {@code evictIdleConnections}
      * builder methods removed in Apache HttpClient 5.4+.
+     *
+     * <p><b>Why SO_TIMEOUT is set here instead of only via {@code RequestConfig}:</b>
+     * Apache Thrift's {@code THttpClient.flushUsingHttpClient()} unconditionally calls
+     * {@code post.setConfig(getRequestConfig())} for every single call, and since this
+     * class never invokes the deprecated per-transport {@code THttpClient.setConnectTimeout(int)}
+     * setter, that method returns the bare {@code RequestConfig.DEFAULT} (whose
+     * {@code responseTimeout} is {@code null}). Setting a per-request config on the
+     * {@code HttpPost} entirely replaces the client-level default {@code RequestConfig}
+     * (it does not merge), so the {@code responseTimeout} configured on
+     * {@link #SHARED_HTTP_CLIENT} is silently discarded on every Thrift call — the
+     * configured {@code backend.timeout.read} never actually takes effect as a response
+     * timeout. The socket-level {@link SocketConfig#setSoTimeout} configured on the
+     * connection manager is not affected by this, since HttpClient5 only overrides a
+     * connection's SO_TIMEOUT when the per-request {@code responseTimeout} is non-null.
      */
     private static PoolingHttpClientConnectionManager createSharedConnectionManager() {
         ConnectionConfig connectionConfig = ConnectionConfig.custom()
@@ -248,10 +265,19 @@ public class ThriftClients {
                 .setTimeToLive(TimeValue.ofSeconds(THRIFT_CONNECTION_TTL_SECONDS))
                 .build();
 
+        // Socket-level read timeout. See the javadoc above: this is the ONLY layer at which
+        // backend.timeout.read actually takes effect for Thrift-over-HTTP calls, because the
+        // per-request RequestConfig set by Thrift's THttpClient always has a null responseTimeout
+        // and therefore never overrides it.
+        SocketConfig socketConfig = SocketConfig.custom()
+                .setSoTimeout(Timeout.ofMilliseconds(THRIFT_READ_TIMEOUT))
+                .build();
+
         return PoolingHttpClientConnectionManagerBuilder.create()
                 .setMaxConnTotal(THRIFT_MAX_TOTAL_CONNECTIONS)
                 .setMaxConnPerRoute(THRIFT_MAX_CONNECTIONS_PER_ROUTE)
                 .setDefaultConnectionConfig(connectionConfig)
+                .setDefaultSocketConfig(socketConfig)
                 .build();
     }
 
