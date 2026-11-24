@@ -31,7 +31,6 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -169,7 +168,11 @@ public class SW360ReportService {
         if (projectId != null && !validateProject(projectId, user)) {
             throw new SW360Exception("No project record found for the project Id : " + projectId);
         }
-        Runnable asyncRunnable = () -> wrapTException(() -> {
+        // Failures in this background thread cannot reach the caller (the HTTP request has already returned),
+        // so they must be logged here; otherwise they only end up on stderr and the user never gets the mail.
+        Runnable asyncRunnable = () -> {
+            final long startTime = System.currentTimeMillis();
+            log.info("Generating license info report for project {} requested by {}", projectId, user.getEmail());
             try {
                 ByteBuffer buff = getLicenseInfoBuffer(user, projectId, reportBean);
                 String licenseInfoPath = writeToTempFile(buff, user);
@@ -188,17 +191,18 @@ public class SW360ReportService {
                 if (!CommonUtils.isNullEmptyOrWhitespace(licenseInfoPath)) {
                     sendExportSpreadsheetSuccessMail(emailURL.toString(), user.getEmail());
                 }
-            } catch (ResourceNotFoundException | AccessDeniedException exp) {
-                throw exp;
-            } catch (Exception exp) {
-                throw new TException(exp.getMessage());
+                log.info("License info report for project {} generated in {} ms, download mail sent to {}",
+                        projectId, System.currentTimeMillis() - startTime, user.getEmail());
+            } catch (Throwable exp) {
+                log.error("Failed to generate license info report for project {} requested by {} after {} ms",
+                        projectId, user.getEmail(), System.currentTimeMillis() - startTime, exp);
             }
-        });
-        Thread asyncThread = new Thread(asyncRunnable);
+        };
+        Thread asyncThread = new Thread(asyncRunnable, "license-info-report-" + projectId);
         asyncThread.start();
     }
 
-    public ByteBuffer getLicenseInfoReportStreamFromUrl(String token) throws TException {
+    public InputStream getLicenseInfoReportStreamFromUrl(String token) throws TException {
         try {
             return licenseInfoExporter.downloadReport(token);
         } catch (Exception e) {
@@ -443,7 +447,7 @@ public class SW360ReportService {
         return licenseClient.getLicenseReportDataStream();
     }
 
-    public ByteBuffer downloadSourceCodeBundle(String projectId, User sw360User, boolean withSubProject)
+    public InputStream downloadSourceCodeBundle(String projectId, User sw360User, boolean withSubProject)
             throws IOException, TException {
         if (projectId == null || !validateProject(projectId, sw360User)) {
             throw new TException("No project record found for the project Id : " + projectId);
@@ -462,22 +466,22 @@ public class SW360ReportService {
         return "SourceCodeBundle-" + project.getName() + "-" + timestamp + ".zip";
     }
 
-    private ByteBuffer serveAttachmentBundle(List<AttachmentContent> attachments,
-                                             Project project, User sw360User) throws IOException, TException {
+    private InputStream serveAttachmentBundle(List<AttachmentContent> attachments,
+                                              Project project, User sw360User) throws IOException, TException {
         final Duration timeout = Duration.durationOf(30, TimeUnit.SECONDS);
         final AttachmentStreamConnector attachmentStreamConnector = new AttachmentStreamConnector(timeout);
-        return getAttachmentBundleByteBuffer(attachmentStreamConnector, attachments, project, sw360User);
+        return getAttachmentBundleStream(attachmentStreamConnector, attachments, project, sw360User);
     }
 
-    private ByteBuffer getAttachmentBundleByteBuffer(AttachmentStreamConnector attachmentStreamConnector,
+    private InputStream getAttachmentBundleStream(AttachmentStreamConnector attachmentStreamConnector,
             List<AttachmentContent> attachments, Project project, User sw360User)
             throws TException, IOException {
-        InputStream stream = null;
         Optional<Object> context = getContextFromRequest(project);
-        if (context.isPresent()) {
-            stream = getStreamToServeAFile(attachmentStreamConnector, attachments, sw360User, context);
+        if (context.isEmpty()) {
+            throw new TException("No project context available to build the source code bundle");
         }
-        return ByteBuffer.wrap(IOUtils.toByteArray(stream));
+        // Returned as a stream (not a byte array) so bundles larger than 2 GB can be served.
+        return getStreamToServeAFile(attachmentStreamConnector, attachments, sw360User, context);
     }
 
     private Optional<Object> getContextFromRequest(Project project) {

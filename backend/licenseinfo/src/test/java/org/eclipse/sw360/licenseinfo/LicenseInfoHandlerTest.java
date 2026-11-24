@@ -10,11 +10,16 @@
 
 package org.eclipse.sw360.licenseinfo;
 
-import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableSet;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 import org.apache.thrift.TException;
-import org.eclipse.sw360.datahandler.db.AttachmentDatabaseHandler;
 import org.eclipse.sw360.datahandler.couchdb.AttachmentConnector;
+import org.eclipse.sw360.datahandler.db.AttachmentDatabaseHandler;
+import org.eclipse.sw360.datahandler.db.ComponentDatabaseHandler;
+import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
 import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfo;
@@ -32,12 +37,18 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.Mockito;
+import static org.mockito.Mockito.when;
 import org.mockito.junit.MockitoJUnitRunner;
 
-import static org.mockito.Mockito.when;
+import com.google.common.cache.CacheBuilder;
+import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 
 @RunWith(MockitoJUnitRunner.class)
 public class LicenseInfoHandlerTest {
+
+    /** Larger than the internal batch size so that several batches are processed. */
+    private static final int LARGE_PROJECT_SIZE = 250;
 
     private LicenseInfoHandler handler;
 
@@ -145,6 +156,70 @@ public class LicenseInfoHandlerTest {
                 createLicense("l9", "t9", "a9")
         ).matches(filteredResult.getLicenseInfo().getLicenseNamesWithTexts()));
         // @formatter:on
+    }
+
+    @Test
+    public void testThatReleasesAreFetchedInBatchesForAllIds() throws Exception {
+        ComponentDatabaseHandler componentHandler = Mockito.mock(ComponentDatabaseHandler.class);
+        LicenseInfoHandler batchHandler = new LicenseInfoHandler(attachmentDatabaseHandler, componentHandler, null);
+        Map<String, Map<String, Boolean>> releaseIdsToAttachmentIds = new LinkedHashMap<>();
+        for (int i = 0; i < LARGE_PROJECT_SIZE; i++) {
+            String id = "rel-" + i;
+            releaseIdsToAttachmentIds.put(id, Collections.singletonMap("att-" + i, false));
+            when(componentHandler.getRelease(id, user)).thenReturn(new Release().setId(id));
+        }
+
+        Map<Release, Map<String, Boolean>> result = batchHandler.mapKeysToReleases(releaseIdsToAttachmentIds, user);
+
+        Assert.assertEquals(LARGE_PROJECT_SIZE, result.size());
+        for (int i = 0; i < LARGE_PROJECT_SIZE; i++) {
+            Assert.assertEquals(Collections.singletonMap("att-" + i, false), result.get(new Release().setId("rel-" + i)));
+        }
+    }
+
+    @Test
+    public void testThatFailureWhileFetchingReleasesIsPropagated() throws Exception {
+        ComponentDatabaseHandler componentHandler = Mockito.mock(ComponentDatabaseHandler.class);
+        LicenseInfoHandler batchHandler = new LicenseInfoHandler(attachmentDatabaseHandler, componentHandler, null);
+        Map<String, Map<String, Boolean>> releaseIdsToAttachmentIds = new LinkedHashMap<>();
+        for (int i = 0; i < 10; i++) {
+            String id = "rel-" + i;
+            releaseIdsToAttachmentIds.put(id, Collections.singletonMap("att-" + i, false));
+            // lenient: the remaining tasks may be cancelled once the failure is detected
+            if (i == 5) {
+                Mockito.lenient().when(componentHandler.getRelease(id, user)).thenThrow(new SW360Exception("not found"));
+            } else {
+                Mockito.lenient().when(componentHandler.getRelease(id, user)).thenReturn(new Release().setId(id));
+            }
+        }
+
+        try {
+            batchHandler.mapKeysToReleases(releaseIdsToAttachmentIds, user);
+            Assert.fail("Expected SW360Exception");
+        } catch (SW360Exception e) {
+            Assert.assertEquals("not found", e.getWhy());
+        }
+    }
+
+    @Test
+    public void testThatLicenseInfosKeepTheOrderOfTheReleasesWhenParsedInBatches() throws Exception {
+        handler.licenseInfoCache = CacheBuilder.newBuilder().build();
+        Map<Release, Map<String, Boolean>> releaseToAttachmentIds = new LinkedHashMap<>();
+        for (int i = 0; i < LARGE_PROJECT_SIZE; i++) {
+            Release release = new Release().setId("rel-" + i);
+            releaseToAttachmentIds.put(release, Collections.singletonMap("att-" + i, false));
+            handler.licenseInfoCache.put("att-" + i + ":false",
+                    Collections.singletonList(new LicenseInfoParsingResult().setName("result-" + i)));
+        }
+
+        Collection<LicenseInfoParsingResult> results = handler.getAllReleaseLicenseInfos(releaseToAttachmentIds, user,
+                Collections.emptyMap());
+
+        Assert.assertEquals(LARGE_PROJECT_SIZE, results.size());
+        int index = 0;
+        for (LicenseInfoParsingResult result : results) {
+            Assert.assertEquals("result-" + index++, result.getName());
+        }
     }
 
     private LicenseNameWithText createLicense(String name, String text, String acknowledgements) {
