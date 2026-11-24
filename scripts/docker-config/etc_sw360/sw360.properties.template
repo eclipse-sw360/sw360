@@ -24,7 +24,7 @@ backend.timeout.connection=5000
 ## Timeout for reading response from the backend in ms
 ## This defines the maximum wait time until the
 ## first byte of the response is available.
-backend.timeout.read=600000
+backend.timeout.read=1800000
 # Java Max limit for int
 backend.thrift.max.message.size=$BACKEND_THRIFT_MAX_MESSAGE_SIZE
 backend.thrift.max.frame.size=$BACKEND_THRIFT_MAX_FRAME_SIZE
