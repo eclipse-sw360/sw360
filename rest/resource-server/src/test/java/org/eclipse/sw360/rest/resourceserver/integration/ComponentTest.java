@@ -24,13 +24,17 @@ import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentContent;
 import org.eclipse.sw360.datahandler.thrift.components.Component;
 import org.eclipse.sw360.datahandler.thrift.components.ReleaseLink;
 import org.eclipse.sw360.datahandler.thrift.MainlineState;
+import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.thrift.components.ClearingState;
 import org.eclipse.sw360.datahandler.thrift.vulnerabilities.VulnerabilityDTO;
 import org.eclipse.sw360.datahandler.thrift.users.User;
+import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.eclipse.sw360.rest.resourceserver.TestHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
+import org.mockito.MockedStatic;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.rest.webmvc.ResourceNotFoundException;
@@ -43,6 +47,9 @@ import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -71,6 +78,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 
 public class ComponentTest extends TestIntegrationBase {
@@ -83,6 +94,8 @@ public class ComponentTest extends TestIntegrationBase {
     private final String componentId = "123456789";
 
     private MockMvc mockMvc;
+    @Autowired
+    private WebApplicationContext context;
 
     @BeforeEach
     public void before() throws TException {
@@ -279,6 +292,124 @@ public class ComponentTest extends TestIntegrationBase {
         assertEquals(responseBodyJsonNode.get("name").textValue(), updatedComponentName);
         assertNull(responseBodyJsonNode.get("invalid_property"));
 
+    }
+
+    @Test
+    public void should_allow_ecc_admin_to_add_component_attachment_without_comment() throws Exception {
+        User eccAdmin = TestHelper.getTestUser().setUserGroup(UserGroup.ECC_ADMIN);
+        component.setCreatedBy("owner@example.org");
+        given(userServiceMock.getUserByEmail("admin@sw360.org")).willReturn(eccAdmin);
+        given(userServiceMock.getUserByEmailOrExternalId("admin@sw360.org")).willReturn(eccAdmin);
+        doReturn(component).when(componentServiceMock).getComponentForUserById(eq(componentId), any());
+        doReturn(RequestStatus.SUCCESS).when(componentServiceMock).updateComponent(any(), any());
+
+        String body = "{\"attachments\":[{\"attachmentContentId\":\"new-id\",\"filename\":\"new.txt\"}]}";
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        try (MockedStatic<SW360Utils> utils = mockConfigDefaults()) {
+            componentMockMvc().perform(patch("/api/components/{id}", componentId)
+                    .headers(headers).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk());
+        }
+        verify(componentServiceMock).updateComponent(
+                argThat(updated -> updated.getAttachmentsSize() == 1
+                        && updated.getAttachments().iterator().next().getAttachmentContentId().equals("new-id")),
+                any());
+    }
+
+    @Test
+    public void should_allow_secondary_ecc_admin_to_add_attachment_with_frontend_defaults() throws Exception {
+        User user = TestHelper.getTestUser().setUserGroup(UserGroup.USER)
+                .setSecondaryDepartmentsAndRoles(Map.of("DEPARTMENT", Set.of(UserGroup.ECC_ADMIN)));
+        component.setCreatedBy("owner@example.org");
+        given(userServiceMock.getUserByEmail("admin@sw360.org")).willReturn(user);
+        given(userServiceMock.getUserByEmailOrExternalId("admin@sw360.org")).willReturn(user);
+        doReturn(component).when(componentServiceMock).getComponentForUserById(eq(componentId), any());
+        doReturn(RequestStatus.SUCCESS).when(componentServiceMock).updateComponent(any(), any());
+        doCallRealMethod().when(attachmentServiceMock).preserveImmutableAttachmentFields(any(), any(), any());
+        doCallRealMethod().when(attachmentServiceMock).setCheckedAttachmentDataFromRequest(any(), any(), any());
+
+        String body = "{\"name\":\"Component name\",\"moderators\":[],\"componentOwner\":\"\","
+                + "\"roles\":{\"Contributor\":[],\"Committer\":[]},"
+                + "\"attachments\":[{\"attachmentContentId\":\"new-id\",\"filename\":\"new.txt\"}]}";
+        HttpHeaders headers = getHeaders(port);
+        try (MockedStatic<SW360Utils> utils = mockConfigDefaults()) {
+            componentMockMvc().perform(patch("/api/components/{id}", componentId)
+                    .headers(headers).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk());
+        }
+        verify(componentServiceMock).updateComponent(any(), any());
+    }
+
+    @Test
+    public void should_require_comment_for_ecc_admin_changing_component_fields_with_attachment() throws Exception {
+        User eccAdmin = TestHelper.getTestUser().setUserGroup(UserGroup.ECC_ADMIN);
+        component.setCreatedBy("owner@example.org");
+        given(userServiceMock.getUserByEmail("admin@sw360.org")).willReturn(eccAdmin);
+        given(userServiceMock.getUserByEmailOrExternalId("admin@sw360.org")).willReturn(eccAdmin);
+        doReturn(component).when(componentServiceMock).getComponentForUserById(eq(componentId), any());
+
+        String body = "{\"name\":\"changed\",\"attachments\":[{\"attachmentContentId\":\"new-id\",\"filename\":\"new.txt\"}]}";
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        try (MockedStatic<SW360Utils> utils = mockConfigDefaults()) {
+            componentMockMvc().perform(patch("/api/components/{id}", componentId)
+                    .headers(headers).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(componentServiceMock, never()).updateComponent(any(), any());
+    }
+
+    @Test
+    public void should_require_comment_for_ordinary_user_adding_component_attachment() throws Exception {
+        User user = TestHelper.getTestUser().setUserGroup(UserGroup.USER);
+        component.setCreatedBy("owner@example.org");
+        given(userServiceMock.getUserByEmail("admin@sw360.org")).willReturn(user);
+        given(userServiceMock.getUserByEmailOrExternalId("admin@sw360.org")).willReturn(user);
+        doReturn(component).when(componentServiceMock).getComponentForUserById(eq(componentId), any());
+
+        String body = "{\"attachments\":[{\"attachmentContentId\":\"new-id\",\"filename\":\"new.txt\"}]}";
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        try (MockedStatic<SW360Utils> utils = mockConfigDefaults()) {
+            componentMockMvc().perform(patch("/api/components/{id}", componentId)
+                    .headers(headers).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        verify(componentServiceMock, never()).updateComponent(any(), any());
+    }
+
+    @Test
+    public void should_allow_ecc_admin_to_upload_component_attachment_without_comment() throws Exception {
+        User eccAdmin = TestHelper.getTestUser().setUserGroup(UserGroup.ECC_ADMIN);
+        component.setCreatedBy("owner@example.org");
+        given(userServiceMock.getUserByEmail("admin@sw360.org")).willReturn(eccAdmin);
+        given(userServiceMock.getUserByEmailOrExternalId("admin@sw360.org")).willReturn(eccAdmin);
+        doReturn(component).when(componentServiceMock).getComponentForUserById(eq(componentId), any());
+        doReturn(RequestStatus.SUCCESS).when(componentServiceMock).updateComponent(any(), any());
+        given(attachmentServiceMock.uploadAttachment(any(), any(), any()))
+                .willReturn(TestHelper.getDummyAttachmentsListForTest().getFirst());
+        MockMultipartFile file = new MockMultipartFile("file", "new.txt", "text/plain",
+                "content".getBytes(StandardCharsets.UTF_8));
+        MockMultipartFile attachment = new MockMultipartFile("attachment", "", "application/json",
+                "{\"filename\":\"new.txt\"}".getBytes(StandardCharsets.UTF_8));
+        HttpHeaders headers = getHeaders(port);
+
+        try (MockedStatic<SW360Utils> utils = mockConfigDefaults()) {
+            componentMockMvc().perform(multipart("/api/components/{id}/attachments", componentId)
+                    .file(file).file(attachment).headers(headers))
+                    .andExpect(status().isOk());
+        }
+        verify(componentServiceMock).updateComponent(any(), any());
+    }
+
+    private MockMvc componentMockMvc() {
+        return MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    private MockedStatic<SW360Utils> mockConfigDefaults() {
+        return mockStatic(SW360Utils.class, invocation -> invocation.getMethod().getName().equals("readConfig")
+                ? invocation.getArgument(1) : invocation.callRealMethod());
     }
 
     @Test

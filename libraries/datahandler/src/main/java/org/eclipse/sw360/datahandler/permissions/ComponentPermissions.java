@@ -13,6 +13,8 @@ import com.google.common.collect.Sets;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.thrift.Visibility;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
+import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
+import org.eclipse.sw360.datahandler.thrift.attachments.CheckStatus;
 import org.eclipse.sw360.datahandler.thrift.components.Component;
 import org.eclipse.sw360.datahandler.thrift.users.RequestedAction;
 import org.eclipse.sw360.datahandler.thrift.users.User;
@@ -20,8 +22,10 @@ import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Collections;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -33,6 +37,7 @@ import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.IS_COMPONENT_
 import static org.eclipse.sw360.datahandler.common.SW360Utils.getBUFromOrganisation;
 import static org.eclipse.sw360.datahandler.permissions.PermissionUtils.*;
 import static org.eclipse.sw360.datahandler.thrift.users.UserGroup.CLEARING_ADMIN;
+import static org.eclipse.sw360.datahandler.thrift.users.UserGroup.ECC_ADMIN;
 
 
 /**
@@ -122,9 +127,92 @@ public class ComponentPermissions extends DocumentPermissions<Component> {
     public boolean isActionAllowed(RequestedAction action) {
         if (action == RequestedAction.READ) {
             return isVisible(user).test(document);
+        } else if (action == RequestedAction.ATTACHMENTS && isEccAdmin() && isVisible(user).test(document)) {
+            return true;
         } else {
             return getStandardPermissions(action);
         }
+    }
+
+    public static boolean isOnlyAttachmentsAdded(Component original, Component updated) {
+        if (original == null || updated == null) {
+            return false;
+        }
+        Set<Attachment> before = nullToEmptySet(original.getAttachments());
+        Set<Attachment> after = nullToEmptySet(updated.getAttachments());
+        if (after.size() <= before.size() || before.stream().anyMatch(oldAttachment ->
+                after.stream().noneMatch(newAttachment -> sameExistingAttachment(oldAttachment, newAttachment)))) {
+            return false;
+        }
+        if (after.stream().anyMatch(attachment ->
+                before.stream().noneMatch(old -> Objects.equals(old.getAttachmentContentId(), attachment.getAttachmentContentId()))
+                        && attachment.getCheckStatus() != null && attachment.getCheckStatus() != CheckStatus.NOTCHECKED)) {
+            return false;
+        }
+
+        for (Component._Fields field : Component._Fields.values()) {
+            if (field == Component._Fields.ATTACHMENTS || field == Component._Fields.PERMISSIONS
+                    || field == Component._Fields.RELEASES || field == Component._Fields.DEFAULT_VENDOR
+                    || field == Component._Fields.MAIN_LICENSE_IDS) {
+                continue;
+            }
+            if (field == Component._Fields.RELEASE_IDS && !updated.isSetReleaseIds()) {
+                continue;
+            }
+            Object originalValue = original.getFieldValue(field);
+            Object updatedValue = updated.getFieldValue(field);
+            if (!Objects.equals(originalValue, updatedValue)
+                    && !(isEmptyValue(originalValue) && isEmptyValue(updatedValue))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean isEmptyValue(Object value) {
+        if (value == null || "".equals(value)) {
+            return true;
+        }
+        if (value instanceof Collection<?> collection) {
+            return collection.isEmpty();
+        }
+        if (value instanceof Map<?, ?> map) {
+            return map.values().stream().allMatch(ComponentPermissions::isEmptyValue);
+        }
+        return false;
+    }
+
+    private static boolean sameExistingAttachment(Attachment original, Attachment updated) {
+        Attachment oldCopy = original.deepCopy();
+        Attachment newCopy = updated.deepCopy();
+        normalizeUncheckedAttachment(oldCopy);
+        normalizeUncheckedAttachment(newCopy);
+        return oldCopy.equals(newCopy);
+    }
+
+    private static void normalizeUncheckedAttachment(Attachment attachment) {
+        if (attachment.getCheckStatus() == null || attachment.getCheckStatus() == CheckStatus.NOTCHECKED) {
+            attachment.setCheckStatus(CheckStatus.NOTCHECKED);
+            attachment.unsetCheckedBy();
+            attachment.unsetCheckedTeam();
+            attachment.unsetCheckedOn();
+            attachment.setCheckedComment("");
+        }
+    }
+
+    private boolean isEccAdmin() {
+        if (isUserAtLeast(ECC_ADMIN, user)) {
+            return true;
+        }
+        if (user == null || CommonUtils.isNullOrEmptyMap(user.getSecondaryDepartmentsAndRoles())) {
+            return false;
+        }
+
+        Set<UserGroup> secondaryRoles = user.getSecondaryDepartmentsAndRoles().values().stream()
+                .filter(Objects::nonNull)
+                .flatMap(Set::stream)
+                .collect(Collectors.toSet());
+        return isUserAtLeastDesiredRoleInSecondaryGroup(ECC_ADMIN, secondaryRoles);
     }
 
     @Override
