@@ -610,6 +610,24 @@ include::{snippets}/should_document_link_projects/curl-request.adoc[]
 ===== Example response 1
 include::{snippets}/should_document_link_projects/http-response.adoc[]
 
+[[resources-project-unlink-sub-projects]]
+==== Unlink sub projects from the project
+
+A `PATCH` request is used to unlink one or multiple sub projects from a project. Please pass an array of sub project ids as request body. The project passed in the url is the parent project.
+
+Only the relationship is removed. The parent project, the sub projects and their data are not deleted or changed otherwise.
+
+The request is idempotent. Ids which are not linked to the project are skipped and returned in `notLinkedProjectIds`, so repeating a request returns `200` without changing the project. If the user is not allowed to change the project directly, pass a `comment` request parameter to create a moderation request, which returns `202`.
+
+===== Response structure
+include::{snippets}/should_document_unlink_sub_projects/response-fields.adoc[]
+
+===== Example request
+include::{snippets}/should_document_unlink_sub_projects/curl-request.adoc[]
+
+===== Example response
+include::{snippets}/should_document_unlink_sub_projects/http-response.adoc[]
+
 [[resources-project-link-releases]]
 ==== Link Releases to the project
 
