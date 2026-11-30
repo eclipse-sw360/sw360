@@ -55,6 +55,15 @@ public class ComponentModerationRequestGenerator extends ModerationRequestGenera
                     break;
             }
 
+            // Skip if both actual and update values are empty (null, empty string,
+            // empty collection, or empty map). This preserves pending additions from
+            // earlier moderation requests when a field was originally null and the
+            // user makes no change to it.
+            if (isEmptyValue(actualComponent.getFieldValue(field))
+                    && isEmptyValue(updateComponent.getFieldValue(field))) {
+                continue;
+            }
+
             if(actualComponent.getFieldValue(field) == null){
                 documentAdditions.setFieldValue(field, updateComponent.getFieldValue(field));
 
@@ -84,5 +93,21 @@ public class ComponentModerationRequestGenerator extends ModerationRequestGenera
         request.setComponentAdditions(documentAdditions);
         request.setComponentDeletions(documentDeletions);
         return request;
+    }
+
+    /***
+     * A value carries no change information if it is {@code null} or the empty
+     * instance of its type. Such values must not overwrite the diff accumulated by
+     * an earlier, still pending moderation request: a field the user did not touch
+     * comes back from the UI as {@code null} or empty, which is not an edit.
+     */
+    private static boolean isEmptyValue(Object value) {
+        return switch (value) {
+            case null -> true;
+            case CharSequence s -> s.isEmpty();
+            case Collection<?> c -> c.isEmpty();
+            case Map<?, ?> m -> m.isEmpty();
+            default -> false;
+        };
     }
 }
