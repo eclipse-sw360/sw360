@@ -1133,6 +1133,74 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
         }
     }
 
+    @PreAuthorize("hasAuthority('WRITE')")
+    @Operation(
+            summary = "Unlink sub projects from the project.",
+            description = "Pass an array of sub project ids to be unlinked from the parent project as request body. "
+                    + "Only the relationship is removed, the sub projects and their data are left untouched. "
+                    + "The operation is idempotent: ids which are not linked to the project are skipped and "
+                    + "reported in the response.",
+            tags = {"Projects"}
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Request processed. Lists the unlinked and the not linked sub project ids.",
+                content = @Content(mediaType = "application/json", examples = @ExampleObject(
+                        value = "{\"unlinkedProjectIds\": [\"3765276512\"], \"notLinkedProjectIds\": [\"5578999\"]}"))),
+        @ApiResponse(responseCode = "202", description = "Accepted - unlinking requires moderation",
+                content = @Content(mediaType = "application/json", examples = @ExampleObject(value = "{\"message\": \"Moderation request is created\"}"))),
+        @ApiResponse(responseCode = "400", description = "Bad request - no sub project ids passed, or comment missing for moderation request",
+                content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorMessage.class))),
+        @ApiResponse(responseCode = "403", description = "Forbidden - user does not have permission to modify this project",
+                content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorMessage.class))),
+        @ApiResponse(responseCode = "404", description = "Parent project not found",
+                content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorMessage.class)))
+    })
+    @PatchMapping(value = PROJECTS_URL + "/{id}/unlink/projects")
+    public ResponseEntity<?> unlinkSubProjects(
+            @Parameter(description = "Parent project ID.", example = "376576")
+            @PathVariable("id") String id,
+            @Parameter(description = "Array of sub project IDs to be unlinked.",
+                    example = "[\"3765276512\",\"5578999\",\"3765276513\"]"
+            )
+            @RequestBody Set<String> subProjectIdsInRequestBody,
+            @Parameter(description = "Comment message.")
+            @RequestParam(value = "comment", required = false) String comment
+    ) throws TException {
+        if (CommonUtils.isNullOrEmptyCollection(subProjectIdsInRequestBody)) {
+            throw new BadRequestClientException("Request body should be a non-empty array of sub project ids");
+        }
+        final User sw360User = restControllerHelper.getSw360UserFromAuthentication();
+        Project project = projectService.getProjectForUserById(id, sw360User);
+        sw360User.setCommentMadeDuringModerationRequest(comment);
+        if (!restControllerHelper.isWriteActionAllowed(project, sw360User) && comment == null) {
+            throw new BadRequestClientException(RESPONSE_BODY_FOR_MODERATION_REQUEST_WITH_COMMIT.toString());
+        }
+
+        Map<String, ProjectProjectRelationship> linkedProjects =
+                new HashMap<>(CommonUtils.nullToEmptyMap(project.getLinkedProjects()));
+        Set<String> unlinkedIds = new TreeSet<>();
+        Set<String> notLinkedIds = new TreeSet<>();
+        for (String subProjectId : subProjectIdsInRequestBody) {
+            if (subProjectId != null && linkedProjects.remove(subProjectId) != null) {
+                unlinkedIds.add(subProjectId);
+            } else {
+                notLinkedIds.add(String.valueOf(subProjectId));
+            }
+        }
+
+        if (!unlinkedIds.isEmpty()) {
+            project.setLinkedProjects(linkedProjects);
+            if (projectService.updateProject(project, sw360User) == RequestStatus.SENT_TO_MODERATOR) {
+                return new ResponseEntity<>(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
+            }
+        }
+
+        Map<String, Set<String>> responseMap = new LinkedHashMap<>();
+        responseMap.put("unlinkedProjectIds", unlinkedIds);
+        responseMap.put("notLinkedProjectIds", notLinkedIds);
+        return new ResponseEntity<>(responseMap, HttpStatus.OK);
+    }
+
     @Operation(
             description = "Get releases of a single project.",
             tags = {"Projects"}

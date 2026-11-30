@@ -2274,6 +2274,22 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     }
 
     @Test
+    public void should_document_unlink_sub_projects() throws Exception {
+        MockHttpServletRequestBuilder requestBuilder = patch("/api/projects/" + project.getId() + "/unlink/projects");
+        List<String> subProjectIds = Arrays.asList("376570", "5578999");
+
+        this.mockMvc.perform(requestBuilder.contentType(MediaTypes.HAL_JSON)
+                .content(this.objectMapper.writeValueAsString(subProjectIds))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .andExpect(status().isOk())
+                .andDo(this.documentationHandler.document(
+                        responseFields(
+                                fieldWithPath("unlinkedProjectIds").description("Ids of the sub projects which got unlinked from the project"),
+                                fieldWithPath("notLinkedProjectIds").description("Ids from the request which are not linked to the project and were skipped")
+                        )));
+    }
+
+    @Test
     public void should_document_update_project_release_relationship() throws Exception {
         ProjectReleaseRelationship updateProjectReleaseRelationship = new ProjectReleaseRelationship()
                 .setComment("Test Comment").setMainlineState(MainlineState.SPECIFIC)
