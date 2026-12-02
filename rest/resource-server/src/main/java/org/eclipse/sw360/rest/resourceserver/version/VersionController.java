@@ -14,6 +14,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import org.eclipse.sw360.rest.resourceserver.Sw360ResourceServer;
 import org.springframework.data.rest.webmvc.BasePathAwareController;
+import org.springframework.hateoas.MediaTypes;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -52,7 +53,8 @@ public class VersionController {
     @ApiResponses(value = {
             @ApiResponse(responseCode = "200", description = "Version successfully retrieved.")
     })
-    @GetMapping(value = "/version", produces = MediaType.APPLICATION_JSON_VALUE)
+    @GetMapping(value = "/version", produces = {MediaType.APPLICATION_JSON_VALUE,
+            MediaTypes.HAL_JSON_VALUE, MediaTypes.VND_HAL_JSON_VALUE})
     public ResponseEntity<VersionData> getVersion() {
         return ResponseEntity.ok(versionInfo);
     }
