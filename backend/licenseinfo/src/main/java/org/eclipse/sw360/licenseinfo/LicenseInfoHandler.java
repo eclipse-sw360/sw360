@@ -72,6 +72,7 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
     private static final String DEFAULT_OBLIGATIONS_FILE = "/DefaultObligations.txt";
     private static final String DEFAULT_OBLIGATIONS_TEXT = SW360Utils.dropCommentedLine(LicenseInfoHandler.class, DEFAULT_OBLIGATIONS_FILE);
     private static final String MSG_NO_RELEASE_GIVEN = "No release given";
+    private static final String NOT_README_OSS_TAG = "NOT_README_OSS";
 
     protected List<LicenseInfoParser> parsers;
     protected List<ADSParser> adsParsers;
@@ -151,11 +152,13 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
 
         Map<Release, Map<String, Boolean>> releaseToAttachmentId = mapKeysToReleases(releaseIdsToSelectedAttachmentIds,
                 user);
+        String[] outputGeneratorClassnameAndVariant = outputGenerator.split("::");
+        boolean isDisclosure = outputGeneratorClassnameAndVariant.length == 2
+                && DISCLOSURE.name().equals(outputGeneratorClassnameAndVariant[1]);
         Collection<LicenseInfoParsingResult> projectLicenseInfoResults = getAllReleaseLicenseInfos(
-                releaseToAttachmentId, user, excludedLicensesPerAttachment);
+                releaseToAttachmentId, user, excludedLicensesPerAttachment, isDisclosure);
         Collection<ObligationParsingResult> obligationsResults = getAllReleaseObligations(releaseToAttachmentId, user);
 
-        String[] outputGeneratorClassnameAndVariant = outputGenerator.split("::");
         if (outputGeneratorClassnameAndVariant.length != 2) {
             throw new TException("Unsupported output generator value: " + outputGenerator);
         }
@@ -948,20 +951,25 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
     }
 
     protected Collection<LicenseInfoParsingResult> getAllReleaseLicenseInfos(Map<Release, Map<String,Boolean>> releaseToSelectedAttachmentIds,
-            User user, Map<String, Set<LicenseNameWithText>> excludedLicensesPerAttachment) throws TException {
+            User user, Map<String, Set<LicenseNameWithText>> excludedLicensesPerAttachment,
+            boolean applyReadmeOssTags) throws TException {
         List<LicenseInfoParsingResult> results = Lists.newArrayList();
 
         for (Entry<Release, Map<String,Boolean>> entry : releaseToSelectedAttachmentIds.entrySet()) {
             for (Entry<String, Boolean> attachmentIdUseLicenseInfoFromFileEntry : entry.getValue().entrySet()) {
                 String attachmentContentId = attachmentIdUseLicenseInfoFromFileEntry.getKey();
                 if (attachmentContentId != null) {
-                    Set<LicenseNameWithText> licencesToExclude = excludedLicensesPerAttachment.getOrDefault(attachmentContentId,
-                            Sets.newHashSet());
                     List<LicenseInfoParsingResult> parsedLicenses = getLicenseInfoForAttachment(entry.getKey(),
                             attachmentContentId, attachmentIdUseLicenseInfoFromFileEntry.getValue(), user);
+                    boolean hasExplicitLicenseSelection = excludedLicensesPerAttachment.containsKey(attachmentContentId);
+                    Set<LicenseNameWithText> licencesToExclude = hasExplicitLicenseSelection
+                            ? nullToEmptySet(excludedLicensesPerAttachment.get(attachmentContentId))
+                            : Collections.emptySet();
+                    boolean applyReadmeOssTagDefaults = applyReadmeOssTags && !hasExplicitLicenseSelection;
 
-                    results.addAll(
-                            parsedLicenses.stream().map(result -> filterLicenses(result, licencesToExclude)).collect(Collectors.toList()));
+                    results.addAll(parsedLicenses.stream()
+                            .map(result -> filterLicenses(result, licencesToExclude, applyReadmeOssTagDefaults))
+                            .collect(Collectors.toList()));
                 }
             }
         }
@@ -985,13 +993,21 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
     }
 
     protected LicenseInfoParsingResult filterLicenses(LicenseInfoParsingResult result, Set<LicenseNameWithText> licencesToExclude) {
+        return filterLicenses(result, licencesToExclude, false);
+    }
+
+    private LicenseInfoParsingResult filterLicenses(LicenseInfoParsingResult result,
+            Set<LicenseNameWithText> licencesToExclude, boolean applyReadmeOssTagDefaults) {
         // make a deep copy to NOT change the original document that is cached
         LicenseInfoParsingResult newResult = result.deepCopy();
 
         if (result.getLicenseInfo() != null) {
-            Set<LicenseNameWithText> filteredLicenses = nullToEmptySet(result.getLicenseInfo().getLicenseNamesWithTexts())
+            Set<LicenseNameWithText> filteredLicenses = nullToEmptySet(newResult.getLicenseInfo().getLicenseNamesWithTexts())
                     .stream()
                     .filter(license -> {
+                        if (applyReadmeOssTagDefaults && hasNotReadmeOssTag(license)) {
+                            return false;
+                        }
                         for (LicenseNameWithText excludeLicense : licencesToExclude) {
                             if (LicenseNameWithTextUtils.licenseNameWithTextEquals(license, excludeLicense)) {
                                 return false;
@@ -1002,6 +1018,15 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
             newResult.getLicenseInfo().setLicenseNamesWithTexts(filteredLicenses);
         }
         return newResult;
+    }
+
+    private boolean hasNotReadmeOssTag(LicenseNameWithText license) {
+        for (String tag : nullToEmptySet(license.getTags())) {
+            if (NOT_README_OSS_TAG.equalsIgnoreCase(StringUtils.trimToEmpty(tag))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     protected LicenseInfoParsingResult noSourceParsingResult(String message) {

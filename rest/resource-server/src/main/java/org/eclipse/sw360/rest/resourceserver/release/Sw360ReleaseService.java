@@ -1585,6 +1585,9 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
                             data.put(LICENSE_NAME_WITH_TEXT_NAME, Strings.isNullOrEmpty(licenseNameWithText.getLicenseName()) ? EMPTY
                                     : licenseNameWithText.getLicenseName());
                             data.put(LICENSE_NAME_WITH_TEXT_TEXT, licenseNameWithText.getLicenseText());
+                            if (licenseNameWithText.isSetTags()) {
+                                data.put("tags", String.join(",", licenseNameWithText.getTags()));
+                            }
                             return data;
                         }).collect(Collectors.toList());
 

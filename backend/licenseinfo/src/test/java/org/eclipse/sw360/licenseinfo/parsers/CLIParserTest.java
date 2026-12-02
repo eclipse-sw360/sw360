@@ -23,11 +23,9 @@ import org.eclipse.sw360.datahandler.thrift.licenseinfo.ObligationInfoRequestSta
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.ObligationParsingResult;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
 import org.eclipse.sw360.datahandler.thrift.users.User;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
@@ -36,8 +34,8 @@ import java.util.stream.Collectors;
 import static org.eclipse.sw360.licenseinfo.TestHelper.assertLicenseInfoParsingResult;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.*;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -45,7 +43,6 @@ import static org.mockito.Mockito.when;
 /**
  * @author: alex.borodin@evosoft.com
  */
-@RunWith(MockitoJUnitRunner.class)
 public class CLIParserTest {
     private static final String CLI_TESTFILE = "<?xml version=\"1.0\" encoding=\"iso-8859-1\"?>\n" +
             "<ComponentLicenseInformation component=\"Clearing_Report_jquery-1_12_1\" creator=\"ite40294\" date=\"30/06/2016\"  baseDoc=\"Clearing_Report_jquery-1_12_1.doc\" toolUsed=\"ReadMe Generator V0.86\" componentID=\"-1\" >\n" +
@@ -92,14 +89,14 @@ public class CLIParserTest {
             "</Copyright>\n" +
             "</ComponentLicenseInformation>";
 
-    @Mock
     private AttachmentConnector connector;
     private CLIParser parser;
     private AttachmentContent content;
     private Attachment attachment;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
+        connector = Mockito.mock(AttachmentConnector.class);
         attachment = new Attachment("A1", "a.xml").setAttachmentType(AttachmentType.COMPONENT_LICENSE_INFO_XML);
         content = new AttachmentContent().setId("A1").setFilename("a.xml").setContentType("application/xml");
         parser = new CLIParser(connector, attachment -> content);
@@ -148,6 +145,29 @@ public class CLIParserTest {
         assertThat(res.getLicenseInfo().getCopyrights().size(), is(2));
         assertThat(res.getLicenseInfo().getCopyrights(), containsInAnyOrder("Copyrights", "(c) jQuery Foundation, Inc. | jquery.org"));
 
+    }
+
+    @Test
+    public void testGetCLILicenseTags() throws Exception {
+        String cliXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n" +
+                "<ComponentLicenseInformation>\n" +
+                "<License name=\"Tagged License\">\n" +
+                "<Content>License text</Content>\n" +
+                "<Tags>NOT_README_OSS, CUSTOM_TAG</Tags>\n" +
+                "<Tags>SECOND_TAG</Tags>\n" +
+                "</License>\n" +
+                "<AssessmentSummary><Assessment>Complete</Assessment></AssessmentSummary>\n" +
+                "</ComponentLicenseInformation>";
+        Attachment cliAttachment = new Attachment("A1", "a.xml");
+        when(connector.getAttachmentStream(any(), any(), any())).thenReturn(
+                ReaderInputStream.builder().setReader(new StringReader(cliXml)).setCharset(StandardCharsets.UTF_8).get()
+        );
+
+        LicenseInfoParsingResult result = parser.getLicenseInfos(cliAttachment, new User(), new Project())
+                .stream().findFirst().orElseThrow(() -> new RuntimeException("empty result list"));
+
+        assertThat(result.getLicenseInfo().getLicenseNamesWithTexts().iterator().next().getTags(),
+                containsInAnyOrder("NOT_README_OSS", "CUSTOM_TAG", "SECOND_TAG"));
     }
 
     @Test

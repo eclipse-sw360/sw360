@@ -13,6 +13,15 @@
 
 The Releases resource is used to create and list releases.
 
+==== CLI license tags for disclosure selection
+
+`GET /api/releases/{id}/licenseData/{attachContentId}` returns license `name` and
+`text`, and an optional comma-separated `tags` string for CLI licenses.
+Tags are case-insensitive. `NOT_README_OSS` marks a license as excluded by default
+when selecting a new attachment for a disclosure (Readme OSS).
+The UI must save these default exclusions using `excludedLicenseIds`; explicitly
+selecting the license removes it from that list. Existing saved selections remain
+authoritative. The tag does not automatically exclude licenses from REPORT output.
 
 [[resources-releases-list]]
 ==== Listing releases
