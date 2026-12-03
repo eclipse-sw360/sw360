@@ -50,7 +50,8 @@ struct LicenseNameWithText {
     6: optional string type,
     7: optional set<ObligationAtProject> obligationsAtProject,
     8: optional set<string> sourceFiles,
-    9: optional set<string> sourceFilesHash
+    9: optional set<string> sourceFilesHash,
+    10: optional set<string> tags, // tags from CLI license elements
 }
 
 struct LicenseInfo {

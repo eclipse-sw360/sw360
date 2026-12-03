@@ -59,6 +59,7 @@ public abstract class AbstractCLIParser extends LicenseInfoParser {
     public static final String LICENSE_CONTENT_ELEMENT_NAME = "Content";
     private static final String LICENSE_ACKNOWLEDGEMENTS_ELEMENT_NAME = "Acknowledgements";
     private static final String SOURCE_FILES_ELEMENT_NAME = "Files";
+    private static final String TAGS_ELEMENT_NAME = "Tags";
     public static final String SOURCE_FILES_HASH_ELEMENT_NAME = "FileHash";
     protected static final String XML_FILE_EXTENSION = ".xml";
     private static final String LICENSENAME_ATTRIBUTE_NAME = "name";
@@ -168,6 +169,15 @@ public abstract class AbstractCLIParser extends LicenseInfoParser {
         return strings;
     }
 
+    protected Set<String> getTags(Node licenseNode) {
+        return streamFromNodeList(licenseNode.getChildNodes())
+                .filter(node -> TAGS_ELEMENT_NAME.equalsIgnoreCase(node.getNodeName()))
+                .flatMap(node -> Arrays.stream(normalizeEscapedXhtml(node).split(",")))
+                .map(String::trim)
+                .filter(tag -> !tag.isEmpty())
+                .collect(Collectors.toSet());
+    }
+
     protected LicenseNameWithText getLicenseNameWithTextFromLicenseNode(Node node) {
         Set<String> files = new HashSet<String>();
         String sourceFiles = findNamedSubelement(node, SOURCE_FILES_ELEMENT_NAME).map(AbstractCLIParser::normalizeEscapedXhtml).orElse(null);
@@ -181,7 +191,7 @@ public abstract class AbstractCLIParser extends LicenseInfoParser {
                 files.add(joinedFiles);
             }
         }
-        return new LicenseNameWithText()
+        LicenseNameWithText licenseNameWithText = new LicenseNameWithText()
                 .setLicenseText(findNamedSubelement(node, LICENSE_CONTENT_ELEMENT_NAME)
                         .map(AbstractCLIParser::normalizeEscapedXhtml)
                         .orElse(null))
@@ -198,6 +208,11 @@ public abstract class AbstractCLIParser extends LicenseInfoParser {
                         .map(Node::getNodeValue)
                         .orElse(TYPE_UNKNOWN))
                 .setSourceFiles(files);
+        Set<String> tags = getTags(node);
+        if (!tags.isEmpty()) {
+            licenseNameWithText.setTags(tags);
+        }
+        return licenseNameWithText;
     }
 
     protected LicenseNameWithText getLicenseNameWithTextFromLicenseNodeAndFileHash(Node node) {

@@ -29,13 +29,16 @@ import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.ThriftClients;
 import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfoFile;
+import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfo;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfoParsingResult;
+import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfoRequestStatus;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfoService;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseNameWithText;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.OutputFormatInfo;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
+import org.eclipse.sw360.rest.resourceserver.release.Sw360ReleaseService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -74,6 +77,32 @@ class Sw360LicenseInfoServiceTest {
     @AfterEach
     void tearDown() {
         thriftClientsMock.close();
+    }
+
+    @Test
+    void shouldExposeCliTagsInReleaseLicenseDetailsWithoutFilteringLicenses() throws TException {
+        Release release = new Release().setId("release-id");
+        User user = new User();
+        LicenseNameWithText taggedLicense = new LicenseNameWithText()
+                .setLicenseName("MIT")
+                .setLicenseText("MIT text")
+                .setTags(Set.of("NOT_README_OSS"));
+        LicenseNameWithText regularLicense = new LicenseNameWithText()
+                .setLicenseName("Apache-2.0")
+                .setLicenseText("Apache text");
+        when(licenseInfoClient.getLicenseInfoForAttachment(release, "attachment-id", false, user))
+                .thenReturn(List.of(new LicenseInfoParsingResult()
+                        .setStatus(LicenseInfoRequestStatus.SUCCESS)
+                        .setLicenseInfo(new LicenseInfo()
+                                .setLicenseNamesWithTexts(Set.of(taggedLicense, regularLicense)))));
+        Sw360ReleaseService releaseService = mock(Sw360ReleaseService.class,
+                org.mockito.Mockito.CALLS_REAL_METHODS);
+
+        List<Map<String, String>> result = releaseService.getReleaseLicenseInfo(release, user, "attachment-id");
+
+        assertThat(result).containsExactlyInAnyOrder(
+                Map.of("name", "MIT", "text", "MIT text", "tags", "NOT_README_OSS"),
+                Map.of("name", "Apache-2.0", "text", "Apache text"));
     }
 
     // =========================================================================

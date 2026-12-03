@@ -25,41 +25,43 @@ import org.eclipse.sw360.datahandler.thrift.licenseinfo.ObligationAtProject;
 import org.eclipse.sw360.datahandler.thrift.projects.ObligationStatusInfo;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.hamcrest.Matchers;
-import org.junit.Assert;
-import org.junit.Before;
-import org.junit.Test;
 import org.junit.jupiter.api.Assertions;
-import org.junit.runner.RunWith;
-import org.mockito.Mock;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.mockito.junit.MockitoJUnitRunner;
+
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.mockito.Mockito.when;
 
-@RunWith(MockitoJUnitRunner.class)
 public class LicenseInfoHandlerTest {
 
     private LicenseInfoHandler handler;
 
-    @Mock
     private AttachmentDatabaseHandler attachmentDatabaseHandler;
 
-    @Mock
     private AttachmentConnector connector;
 
-    @Mock
     private User user;
 
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
+        attachmentDatabaseHandler = Mockito.mock(AttachmentDatabaseHandler.class);
+        connector = Mockito.mock(AttachmentConnector.class);
+        user = Mockito.mock(User.class);
         when(attachmentDatabaseHandler.getAttachmentConnector()).thenReturn(connector);
         handler = new LicenseInfoHandler(attachmentDatabaseHandler, null, null);
     }
 
-    @Test(expected = IllegalStateException.class)
+    @Test
     public void testThatAttachmentMustBePartOfTheRelease() throws TException {
         Release release = Mockito.mock(Release.class);
-        handler.getLicenseInfoForAttachment(release, "123", true, user);
+        Assertions.assertThrows(IllegalStateException.class,
+                () -> handler.getLicenseInfoForAttachment(release, "123", true, user));
     }
 
     @Test
@@ -87,7 +89,7 @@ public class LicenseInfoHandlerTest {
         handler.filterEmptyLicenses(ImmutableList.of(emptyResult, emptyLicenseInfo, parsingResults));
 
         // @formatter:off
-        Assert.assertTrue(Matchers.containsInAnyOrder(
+        Assertions.assertTrue(Matchers.containsInAnyOrder(
                 createLicense("nameOnly", null, null),
                 createLicense(null, "textOnly", null),
                 createLicense(null, null, "ackOnly"),
@@ -134,7 +136,7 @@ public class LicenseInfoHandlerTest {
         // @formatter:on
 
         // @formatter:off
-        Assert.assertTrue(Matchers.containsInAnyOrder(
+        Assertions.assertTrue(Matchers.containsInAnyOrder(
                 createLicense("l1", null, null),
                 createLicense("l2", "t2", null),
                 createLicense("l3", "t3", null),
@@ -147,6 +149,97 @@ public class LicenseInfoHandlerTest {
         // @formatter:on
     }
 
+    @Test
+    public void testThatNotReadmeOssTagExcludesLicenseByDefaultForDisclosure() throws Exception {
+        Release release = new Release().setId("release-id");
+        LicenseInfoParsingResult parsedResult = createTaggedLicenseInfoResult();
+        LicenseInfoHandler handlerSpy = handlerWithParsedResult(release, parsedResult);
+
+        Collection<LicenseInfoParsingResult> results = handlerSpy.getAllReleaseLicenseInfos(
+                selectedAttachments(release), user, Collections.emptyMap(), true);
+
+        Assertions.assertEquals(Collections.singleton("Regular"), getLicenseNames(results));
+        Assertions.assertEquals(2, parsedResult.getLicenseInfo().getLicenseNamesWithTextsSize());
+    }
+
+    @Test
+    public void testThatExplicitSelectionOverridesNotReadmeOssDefault() throws Exception {
+        Release release = new Release().setId("release-id");
+        LicenseInfoHandler handlerSpy = handlerWithParsedResult(release, createTaggedLicenseInfoResult());
+
+        Collection<LicenseInfoParsingResult> results = handlerSpy.getAllReleaseLicenseInfos(
+                selectedAttachments(release), user,
+                Collections.singletonMap("attachment-id", Collections.emptySet()), true);
+
+        Assertions.assertEquals(ImmutableSet.of("Tagged", "Regular"), getLicenseNames(results));
+    }
+
+    @Test
+    public void testThatNotReadmeOssTagDoesNotExcludeLicenseFromReport() throws Exception {
+        Release release = new Release().setId("release-id");
+        LicenseInfoHandler handlerSpy = handlerWithParsedResult(release, createTaggedLicenseInfoResult());
+
+        Collection<LicenseInfoParsingResult> results = handlerSpy.getAllReleaseLicenseInfos(
+                selectedAttachments(release), user, Collections.emptyMap(), false);
+
+        Assertions.assertEquals(ImmutableSet.of("Tagged", "Regular"), getLicenseNames(results));
+    }
+
+    @Test
+    public void testThatUiExclusionsRemoveTaggedLicenseAndPreserveCachedResults() throws Exception {
+        Release release = new Release().setId("release-id");
+        LicenseInfoParsingResult parsedResult = createTaggedLicenseInfoResult();
+        LicenseInfoHandler handlerSpy = handlerWithParsedResult(release, parsedResult);
+        LicenseNameWithText taggedLicense = parsedResult.getLicenseInfo().getLicenseNamesWithTexts().stream()
+                .filter(license -> "Tagged".equals(license.getLicenseName())).findFirst().orElseThrow();
+
+        Collection<LicenseInfoParsingResult> results = handlerSpy.getAllReleaseLicenseInfos(
+                selectedAttachments(release), user,
+                Collections.singletonMap("attachment-id", Collections.singleton(taggedLicense)), true);
+
+        Assertions.assertEquals(Collections.singleton("Regular"), getLicenseNames(results));
+        results.iterator().next().getLicenseInfo().getLicenseNamesWithTexts().iterator().next()
+                .setLicenseText("Modified output");
+        Assertions.assertEquals(2, parsedResult.getLicenseInfo().getLicenseNamesWithTextsSize());
+        Assertions.assertTrue(parsedResult.getLicenseInfo().getLicenseNamesWithTexts().stream()
+                .noneMatch(license -> "Modified output".equals(license.getLicenseText())));
+    }
+
+    private LicenseInfoHandler handlerWithParsedResult(Release release, LicenseInfoParsingResult parsedResult)
+            throws Exception {
+        AttachmentDatabaseHandler attachments = Mockito.mock(AttachmentDatabaseHandler.class);
+        when(attachments.getAttachmentConnector()).thenReturn(Mockito.mock(AttachmentConnector.class));
+        user = new User();
+        LicenseInfoHandler handlerSpy = Mockito.spy(new LicenseInfoHandler(attachments, null, null));
+        Mockito.doReturn(Collections.singletonList(parsedResult)).when(handlerSpy)
+                .getLicenseInfoForAttachment(release, "attachment-id", false, user);
+        return handlerSpy;
+    }
+
+    private LicenseInfoParsingResult createTaggedLicenseInfoResult() {
+        LicenseNameWithText taggedLicense = new LicenseNameWithText()
+                .setLicenseName("Tagged")
+                .setLicenseText("Tagged license text")
+                .setTags(ImmutableSet.of("not_readme_oss"));
+        LicenseNameWithText regularLicense = new LicenseNameWithText()
+                .setLicenseName("Regular")
+                .setLicenseText("Regular license text");
+        return new LicenseInfoParsingResult()
+                .setLicenseInfo(new LicenseInfo()
+                        .setLicenseNamesWithTexts(ImmutableSet.of(taggedLicense, regularLicense)));
+    }
+
+    private Map<Release, Map<String, Boolean>> selectedAttachments(Release release) {
+        return Collections.singletonMap(release, Collections.singletonMap("attachment-id", false));
+    }
+
+    private Set<String> getLicenseNames(Collection<LicenseInfoParsingResult> results) {
+        return results.stream()
+                .flatMap(result -> result.getLicenseInfo().getLicenseNamesWithTexts().stream())
+                .map(LicenseNameWithText::getLicenseName)
+                .collect(Collectors.toSet());
+    }
+
     private LicenseNameWithText createLicense(String name, String text, String acknowledgements) {
         LicenseNameWithText licenseNameWithText = new LicenseNameWithText();
         licenseNameWithText.setLicenseName(name);
@@ -155,7 +248,7 @@ public class LicenseInfoHandlerTest {
         return licenseNameWithText;
     }
 
-    @org.junit.jupiter.api.Test
+    @Test
     public void testGetProjectObligationStatusInitializesNewObligationsAsOpen() throws Exception {
         handler = new LicenseInfoHandler(Mockito.mock(AttachmentDatabaseHandler.class), null, null);
         Attachment att =
