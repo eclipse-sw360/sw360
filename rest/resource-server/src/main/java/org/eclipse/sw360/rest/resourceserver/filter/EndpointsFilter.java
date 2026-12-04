@@ -10,7 +10,6 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -57,24 +56,9 @@ public class EndpointsFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
 
-        if (isAllowedSecurityUserRequest(request)) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        Optional<Entry<Pattern, Set<String>>> matchedEndpoint = findMatchingEndpoint(request.getRequestURI());
-        if (matchedEndpoint.isEmpty()) {
-            if (isSecurityUserWriteBlocked(request)) {
-                sendServiceUnavailable(response);
-                return;
-            }
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        Set<String> blockedMethods = matchedEndpoint.get().getValue();
-        if (CommonUtils.isNullOrEmptyCollection(blockedMethods)
-                || blockedMethods.contains(request.getMethod().toUpperCase(Locale.ROOT))) {
+        // Check the blacklist first, then the security user write rule, so that
+        // neither check can skip the other.
+        if (isBlacklisted(request) || isSecurityUserWriteBlocked(request)) {
             sendServiceUnavailable(response);
             return;
         }
@@ -82,10 +66,25 @@ public class EndpointsFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    /**
+     * True when any blacklist entry matching the request URI blocks all methods
+     * or the request method. All entries are checked, as one path can be listed
+     * several times with different methods.
+     */
+    private boolean isBlacklisted(@NonNull HttpServletRequest request) {
+        String requestUri = request.getRequestURI();
+        String method = request.getMethod().toUpperCase(Locale.ROOT);
+        return endpointHttpMethods.entrySet().stream()
+                .filter(entry -> entry.getKey().matcher(requestUri).matches())
+                .map(Entry::getValue)
+                .anyMatch(blockedMethods -> CommonUtils.isNullOrEmptyCollection(blockedMethods)
+                        || blockedMethods.contains(method));
+    }
+
     private boolean isSecurityUserWriteBlocked(@NonNull HttpServletRequest request) {
         return isWriteMethod(request.getMethod())
-                && PermissionUtils.isSecurityUser(restControllerHelper.getSw360UserFromAuthentication())
-                && !isAllowedSecurityUserRequest(request);
+                && !isAllowedSecurityUserRequest(request)
+                && PermissionUtils.isSecurityUser(restControllerHelper.getSw360UserFromAuthentication());
     }
 
     private boolean isAllowedSecurityUserRequest(@NonNull HttpServletRequest request) {
@@ -101,12 +100,6 @@ public class EndpointsFilter extends OncePerRequestFilter {
 
     private boolean isWriteMethod(String method) {
         return WRITE_METHODS.contains(method.toUpperCase(Locale.ROOT));
-    }
-
-    private Optional<Entry<Pattern, Set<String>>> findMatchingEndpoint(String requestUri) {
-        return endpointHttpMethods.entrySet().stream()
-                .filter(entry -> entry.getKey().matcher(requestUri).matches())
-                .findFirst();
     }
 
     private Map<Pattern, Set<String>> parseEndpointHttpMethods(String endpointsTobeBlackListed) {
