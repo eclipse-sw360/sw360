@@ -10,6 +10,7 @@
 package org.eclipse.sw360.cyclonedx;
 
 import com.google.common.collect.Sets;
+import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.db.ComponentDatabaseHandler;
 import org.eclipse.sw360.datahandler.db.PackageDatabaseHandler;
@@ -203,6 +204,118 @@ public class CycloneDxBOMExporterTest {
         try (MockedStatic<SW360Utils> sw360UtilsMock = allowExport()) {
             RequestSummary result = cycloneDxBOMExporter.exportSbom(PROJECT_ID, "json", false, user);
             assertEquals(RequestStatus.FAILED_SANITY_CHECK, result.getRequestStatus());
+        }
+    }
+
+    @Test
+    public void testExportSbom_whenComponentIsMissing_shouldExportReleaseWithoutNpe() throws Exception {
+        Release release = new Release();
+        release.setId(RELEASE_ID);
+        release.setName("orphaned-lib");
+        release.setVersion("1.2.3");
+        release.setComponentId(COMP_ID);
+        release.setMainLicenseIds(Sets.newHashSet("MIT"));
+        release.setExternalIds(Collections.singletonMap(SW360Constants.PACKAGE_URL, "pkg:maven/org.example/orphaned-lib@1.2.3"));
+
+        Project project = buildProject(RELEASE_ID);
+
+        when(projectDatabaseHandler.getProjectById(eq(PROJECT_ID), any(User.class))).thenReturn(project);
+        when(componentDatabaseHandler.getReleasesByIds(anySet())).thenReturn(Collections.singletonList(release));
+        when(componentDatabaseHandler.getComponentsByIds(anySet())).thenReturn(Collections.emptyList());
+
+        try (MockedStatic<SW360Utils> sw360UtilsMock = allowExport()) {
+            RequestSummary result = cycloneDxBOMExporter.exportSbom(PROJECT_ID, "json", false, user);
+
+            assertEquals(RequestStatus.SUCCESS, result.getRequestStatus());
+            String sbomJson = result.getMessage();
+            assertTrue(sbomJson.contains("orphaned-lib"));
+            assertTrue(sbomJson.contains("1.2.3"));
+            assertTrue(sbomJson.contains("MIT"));
+            assertTrue(sbomJson.contains("pkg:maven/org.example/orphaned-lib@1.2.3"));
+        }
+    }
+
+    @Test
+    public void testExportSbom_whenReleaseHasNonPurlExternalIds_shouldFallbackToComponentPurl() throws Exception {
+        Component component = new Component();
+        component.setId(COMP_ID);
+        component.setName("demo-lib");
+        component.setExternalIds(Collections.singletonMap(SW360Constants.PACKAGE_URL, "pkg:maven/org.example/demo-lib@1.0.0"));
+
+        Release release = new Release();
+        release.setId(RELEASE_ID);
+        release.setName("demo-lib");
+        release.setVersion("1.0.0");
+        release.setComponentId(COMP_ID);
+        release.setExternalIds(Collections.singletonMap("source_url", "https://example.org/demo-lib"));
+
+        Project project = buildProject(RELEASE_ID);
+
+        when(projectDatabaseHandler.getProjectById(eq(PROJECT_ID), any(User.class))).thenReturn(project);
+        when(componentDatabaseHandler.getReleasesByIds(anySet())).thenReturn(Collections.singletonList(release));
+        when(componentDatabaseHandler.getComponentsByIds(anySet())).thenReturn(Collections.singletonList(component));
+
+        try (MockedStatic<SW360Utils> sw360UtilsMock = allowExport()) {
+            RequestSummary result = cycloneDxBOMExporter.exportSbom(PROJECT_ID, "json", false, user);
+
+            assertEquals(RequestStatus.SUCCESS, result.getRequestStatus());
+            assertTrue(result.getMessage().contains("pkg:maven/org.example/demo-lib@1.0.0"));
+        }
+    }
+
+    @Test
+    public void testExportSbom_whenReleaseHasOwnPurl_shouldPreferReleasePurlOverComponentPurl() throws Exception {
+        Component component = new Component();
+        component.setId(COMP_ID);
+        component.setName("demo-lib");
+        component.setExternalIds(Collections.singletonMap(SW360Constants.PACKAGE_URL, "pkg:maven/org.example/component-level@1.0.0"));
+
+        Release release = new Release();
+        release.setId(RELEASE_ID);
+        release.setName("demo-lib");
+        release.setVersion("2.0.0");
+        release.setComponentId(COMP_ID);
+        release.setExternalIds(Collections.singletonMap(SW360Constants.PACKAGE_URL, "pkg:maven/org.example/release-level@2.0.0"));
+
+        Project project = buildProject(RELEASE_ID);
+
+        when(projectDatabaseHandler.getProjectById(eq(PROJECT_ID), any(User.class))).thenReturn(project);
+        when(componentDatabaseHandler.getReleasesByIds(anySet())).thenReturn(Collections.singletonList(release));
+        when(componentDatabaseHandler.getComponentsByIds(anySet())).thenReturn(Collections.singletonList(component));
+
+        try (MockedStatic<SW360Utils> sw360UtilsMock = allowExport()) {
+            RequestSummary result = cycloneDxBOMExporter.exportSbom(PROJECT_ID, "json", false, user);
+
+            assertEquals(RequestStatus.SUCCESS, result.getRequestStatus());
+            String sbomJson = result.getMessage();
+            assertTrue(sbomJson.contains("pkg:maven/org.example/release-level@2.0.0"));
+            assertFalse(sbomJson.contains("pkg:maven/org.example/component-level@1.0.0"));
+        }
+    }
+
+    @Test
+    public void testExportSbom_shouldUseExportingUserEmailInMetadataAuthor() throws Exception {
+        CycloneDxBOMExporter exporterWithNullFieldUser = new CycloneDxBOMExporter(
+                projectDatabaseHandler,
+                componentDatabaseHandler,
+                packageDatabaseHandler,
+                null
+        );
+        User exportUser = new User().setEmail("exporter@sw360.org").setUserGroup(UserGroup.ADMIN);
+
+        Component component = new Component().setId(COMP_ID).setName("demo-lib");
+        Release release = new Release().setId(RELEASE_ID).setName("demo-lib").setVersion("1.0.0").setComponentId(COMP_ID);
+        Project project = buildProject(RELEASE_ID);
+
+        when(projectDatabaseHandler.getProjectById(eq(PROJECT_ID), any(User.class))).thenReturn(project);
+        when(componentDatabaseHandler.getReleasesByIds(anySet())).thenReturn(Collections.singletonList(release));
+        when(componentDatabaseHandler.getComponentsByIds(anySet())).thenReturn(Collections.singletonList(component));
+
+        try (MockedStatic<SW360Utils> sw360UtilsMock = allowExport()) {
+            RequestSummary result = exporterWithNullFieldUser.exportSbom(PROJECT_ID, "json", false, exportUser);
+
+            assertEquals(RequestStatus.SUCCESS, result.getRequestStatus());
+            assertTrue(result.getMessage().contains("exporter@sw360.org"));
         }
     }
 }
