@@ -30,6 +30,7 @@ import org.eclipse.sw360.datahandler.db.spdx.document.SpdxDocumentDatabaseHandle
 import org.eclipse.sw360.datahandler.entitlement.ComponentModerator;
 import org.eclipse.sw360.datahandler.entitlement.ProjectModerator;
 import org.eclipse.sw360.datahandler.entitlement.ReleaseModerator;
+import org.eclipse.sw360.datahandler.permissions.ComponentPermissions;
 import org.eclipse.sw360.datahandler.permissions.DocumentPermissions;
 import org.eclipse.sw360.datahandler.permissions.PermissionUtils;
 import org.eclipse.sw360.datahandler.thrift.*;
@@ -753,6 +754,7 @@ public class ComponentDatabaseHandler extends AttachmentAwareDatabaseHandler {
             component.setCategories(ImmutableSet.of(DEFAULT_CATEGORY));
         }
 
+        Component submittedComponent = component.deepCopy();
         // Prepare component for database
         prepareComponent(component);
 
@@ -761,13 +763,30 @@ public class ComponentDatabaseHandler extends AttachmentAwareDatabaseHandler {
         assertNotNull(actual, "Could not find component to update!");
         DatabaseHandlerUtil.saveAttachmentInFileSystem(attachmentConnector, actual.getAttachments(),
                 component.getAttachments(), user.getEmail(), component.getId());
+        DocumentPermissions<Component> permissions = makePermission(actual, user);
+        Component comparison = actual.deepCopy();
+        if (comparison.getCategories() == null || comparison.getCategories().isEmpty()) {
+            comparison.setCategories(ImmutableSet.of(DEFAULT_CATEGORY));
+        }
+        boolean attachmentOnlyUpdate = permissions.isActionAllowed(RequestedAction.ATTACHMENTS)
+                && ComponentPermissions.isOnlyAttachmentsAdded(comparison, submittedComponent);
         if (changeWouldResultInDuplicate(actual, component)) {
             return RequestStatus.DUPLICATE;
         } else if (duplicateAttachmentExist(component)) {
             return RequestStatus.DUPLICATE_ATTACHMENT;
         } else if (!isDependenciesExistInComponent(component)){
             return RequestStatus.INVALID_INPUT;
-        } else if (makePermission(actual, user).isActionAllowed(RequestedAction.WRITE) || forceUpdate) {
+        } else if (permissions.isActionAllowed(RequestedAction.WRITE)
+                || attachmentOnlyUpdate || forceUpdate) {
+            if (!permissions.isActionAllowed(RequestedAction.WRITE) && !forceUpdate) {
+                Set<Attachment> attachments = new HashSet<>(nullToEmptySet(actual.getAttachments()));
+                Set<String> existingIds = attachments.stream().map(Attachment::getAttachmentContentId)
+                        .collect(Collectors.toSet());
+                component.getAttachments().stream()
+                        .filter(attachment -> !existingIds.contains(attachment.getAttachmentContentId()))
+                        .forEach(attachments::add);
+                component = actual.deepCopy().setAttachments(attachments);
+            }
             // Nested releases and attachments should not be updated by this method
             boolean isComponentNameChanged = false;
             if (actual.isSetReleaseIds()) {

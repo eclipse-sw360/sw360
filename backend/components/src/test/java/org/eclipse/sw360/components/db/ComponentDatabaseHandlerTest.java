@@ -25,10 +25,12 @@ import org.eclipse.sw360.datahandler.entitlement.ComponentModerator;
 import org.eclipse.sw360.datahandler.entitlement.ProjectModerator;
 import org.eclipse.sw360.datahandler.entitlement.ReleaseModerator;
 import org.eclipse.sw360.datahandler.thrift.*;
+import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
 import org.eclipse.sw360.datahandler.thrift.components.*;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
 import org.eclipse.sw360.datahandler.thrift.users.RequestedAction;
 import org.eclipse.sw360.datahandler.thrift.users.User;
+import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.eclipse.sw360.datahandler.thrift.vendors.Vendor;
 
 import org.jetbrains.annotations.NotNull;
@@ -70,6 +72,8 @@ public class ComponentDatabaseHandlerTest {
 
     private static final User user1 = new User().setEmail(email1).setDepartment("AB CD EF").setId("481489458");
     private static final User user2 = new User().setEmail(email2).setDepartment("AB CD EF").setId("4786487647680");
+    private static final User eccAdmin = new User().setEmail("ecc.admin@example.com").setDepartment("AB CD EF")
+            .setUserGroup(UserGroup.ECC_ADMIN);
 
     private List<Component> components;
     private Map<String, Component>  componentMap;
@@ -908,6 +912,42 @@ public class ComponentDatabaseHandlerTest {
         assertEquals(component.getId(), actual.getId());
         assertEquals(expected, actual.getName());
         verify(moderator).updateComponent(component, user2);
+    }
+
+    @Test
+    public void testUpdateComponentByEccAdminAddingAttachmentIsNotModerated() throws Exception {
+        Component component = handler.getComponent("C1", eccAdmin);
+        Attachment newAttachment = new Attachment().setAttachmentContentId("A1").setFilename("a1.txt").setSha1("a1");
+        component.setAttachments(new HashSet<>(Set.of(newAttachment)));
+        // Defaults sent by the frontend for fields that are absent in the stored component
+        component.setModerators(new HashSet<>()).setComponentOwner("")
+                .setRoles(new HashMap<>(Map.of("Contributor", new HashSet<>())));
+
+        RequestStatus status = handler.updateComponent(component, eccAdmin);
+        Component actual = handler.getComponent("C1", user1);
+
+        assertEquals(RequestStatus.SUCCESS, status);
+        assertEquals(Set.of("A1"), actual.getAttachments().stream()
+                .map(Attachment::getAttachmentContentId).collect(java.util.stream.Collectors.toSet()));
+        assertEquals("d1", actual.getDescription());
+        assertEquals(2, actual.getReleasesSize());
+        assertFalse(actual.isSetComponentOwner());
+        verify(moderator, never()).updateComponent(any(), any());
+    }
+
+    @Test
+    public void testUpdateComponentByEccAdminChangingOtherFieldsIsModerated() throws Exception {
+        Component component = handler.getComponent("C1", eccAdmin);
+        component.setDescription("changed").setAttachments(new HashSet<>(Set.of(
+                new Attachment().setAttachmentContentId("A1").setFilename("a1.txt").setSha1("a1"))));
+        when(moderator.updateComponent(component, eccAdmin)).thenReturn(RequestStatus.SENT_TO_MODERATOR);
+
+        RequestStatus status = handler.updateComponent(component, eccAdmin);
+        Component actual = handler.getComponent("C1", user1);
+
+        assertEquals(RequestStatus.SENT_TO_MODERATOR, status);
+        assertEquals("d1", actual.getDescription());
+        assertEquals(0, actual.getAttachmentsSize());
     }
 
     @Test

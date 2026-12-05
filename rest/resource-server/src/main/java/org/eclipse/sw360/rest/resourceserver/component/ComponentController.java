@@ -28,6 +28,8 @@ import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.couchdb.lucene.NouveauLuceneAwareDatabaseConnector;
+import org.eclipse.sw360.datahandler.permissions.ComponentPermissions;
+import org.eclipse.sw360.datahandler.permissions.PermissionUtils;
 import org.eclipse.sw360.datahandler.resourcelists.PaginationParameterException;
 import org.eclipse.sw360.datahandler.resourcelists.PaginationResult;
 import org.eclipse.sw360.datahandler.resourcelists.ResourceClassNotFoundException;
@@ -40,6 +42,7 @@ import org.eclipse.sw360.datahandler.thrift.RestrictedResource;
 import org.eclipse.sw360.datahandler.thrift.Source;
 import org.eclipse.sw360.datahandler.thrift.VerificationStateInfo;
 import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
+import org.eclipse.sw360.datahandler.thrift.attachments.CheckStatus;
 import org.eclipse.sw360.datahandler.thrift.components.Component;
 import org.eclipse.sw360.datahandler.thrift.components.ComponentDTO;
 import org.eclipse.sw360.datahandler.thrift.components.ComponentType;
@@ -47,6 +50,7 @@ import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.datahandler.thrift.components.ReleaseLink;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
 import org.eclipse.sw360.datahandler.thrift.users.User;
+import org.eclipse.sw360.datahandler.thrift.users.RequestedAction;
 import org.eclipse.sw360.datahandler.thrift.vendors.Vendor;
 import org.eclipse.sw360.datahandler.thrift.vulnerabilities.VulnerabilityDTO;
 import org.eclipse.sw360.datahandler.thrift.vulnerabilities.ReleaseVulnerabilityRelation;
@@ -417,7 +421,8 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
     @Operation(
             summary = "Update an existing component.",
             description = "Partially update an existing component. Only provided fields will be updated. " +
-                         "If the user lacks direct write access, a moderation request will be created. " +
+                         "If the user lacks direct write access, a moderation request will be created, " +
+                         "except when an ECC admin only adds attachments. " +
                          "Include a 'comment' field in the request body when submitting moderation requests.",
             tags = {"Components"},
             responses = {
@@ -440,11 +445,6 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
         restControllerHelper.throwIfSecurityUser(user);
         Component sw360Component = validateAndGetComponent(id, updateComponentDto, user);
         String comment = extractModerationComment(updateComponentDto);
-        if (!restControllerHelper.isWriteActionAllowed(sw360Component, user)
-                && (comment == null || comment.isBlank())) {
-            throw new BadRequestClientException(RESPONSE_BODY_FOR_MODERATION_REQUEST_WITH_COMMIT.toString());
-        }
-        user.setCommentMadeDuringModerationRequest(comment);
 
         if (updateComponentDto.getAttachments() != null && !updateComponentDto.getAttachments().isEmpty()) {
             attachmentService.preserveImmutableAttachmentFields(
@@ -453,7 +453,16 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
                     updateComponentDto.getAttachments(), sw360Component.getAttachments(), user);
         }
 
-        sw360Component = restControllerHelper.updateComponent(sw360Component, updateComponentDto);
+        Component updatedComponent = restControllerHelper.updateComponent(sw360Component.deepCopy(), updateComponentDto);
+        boolean attachmentOnlyUpdate = PermissionUtils.makePermission(sw360Component, user)
+                .isActionAllowed(RequestedAction.ATTACHMENTS)
+                && ComponentPermissions.isOnlyAttachmentsAdded(sw360Component, updatedComponent);
+        if (!restControllerHelper.isWriteActionAllowed(sw360Component, user)
+                && !attachmentOnlyUpdate && (comment == null || comment.isBlank())) {
+            throw new BadRequestClientException(RESPONSE_BODY_FOR_MODERATION_REQUEST_WITH_COMMIT.toString());
+        }
+        user.setCommentMadeDuringModerationRequest(comment);
+        sw360Component = updatedComponent;
         RequestStatus updateComponentStatus = componentService.updateComponent(sw360Component, user);
 
         if (updateComponentStatus == RequestStatus.SENT_TO_MODERATOR) {
@@ -677,18 +686,17 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
         final Component sw360Component = componentService.getComponentForUserById(id, sw360User);
         Set<Attachment> attachments = sw360Component.getAttachments();
         sw360User.setCommentMadeDuringModerationRequest(comment);
+        if (!restControllerHelper.isWriteActionAllowed(sw360Component, sw360User) && comment == null) {
+            throw new BadRequestClientException(RESPONSE_BODY_FOR_MODERATION_REQUEST_WITH_COMMIT.toString());
+        }
         Attachment updatedAttachment = attachmentService.updateAttachment(attachments, attachmentData, attachmentId,
                 sw360User);
         RequestStatus updateComponentStatus = componentService.updateComponent(sw360Component, sw360User);
-        if (!restControllerHelper.isWriteActionAllowed(sw360Component, sw360User) && comment == null) {
-            throw new BadRequestClientException(RESPONSE_BODY_FOR_MODERATION_REQUEST_WITH_COMMIT.toString());
-        } else {
-            if (updateComponentStatus == RequestStatus.SENT_TO_MODERATOR) {
-                return new ResponseEntity(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
-            }
-            EntityModel<Attachment> attachmentResource = EntityModel.of(updatedAttachment);
-            return new ResponseEntity<>(attachmentResource, HttpStatus.OK);
+        if (updateComponentStatus == RequestStatus.SENT_TO_MODERATOR) {
+            return new ResponseEntity(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
         }
+        EntityModel<Attachment> attachmentResource = EntityModel.of(updatedAttachment);
+        return new ResponseEntity<>(attachmentResource, HttpStatus.OK);
     }
 
     @Operation(
@@ -735,7 +743,10 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
         final User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         final Component component = componentService.getComponentForUserById(componentId, sw360User);
         sw360User.setCommentMadeDuringModerationRequest(comment);
-        if (!restControllerHelper.isWriteActionAllowed(component, sw360User) && comment == null) {
+        if (!restControllerHelper.isWriteActionAllowed(component, sw360User)
+                && !(PermissionUtils.makePermission(component, sw360User).isActionAllowed(RequestedAction.ATTACHMENTS)
+                        && (newAttachment.getCheckStatus() == null || newAttachment.getCheckStatus() == CheckStatus.NOTCHECKED))
+                && comment == null) {
             throw new BadRequestClientException(RESPONSE_BODY_FOR_MODERATION_REQUEST_WITH_COMMIT.toString());
         }
         Attachment attachment = null;
