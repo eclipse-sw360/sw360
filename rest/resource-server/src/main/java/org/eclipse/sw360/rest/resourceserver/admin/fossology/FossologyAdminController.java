@@ -119,13 +119,7 @@ public class FossologyAdminController implements RepresentationModelProcessor<Re
         try {
             sw360FossologyAdminServices.saveConfig(sw360User, url, folderId, token,
                     downloadTimeout, downloadTimeoutUnit);
-        } catch (SW360Exception e) {
-            throw new BadRequestClientException(e.getWhy(), e);
-        } catch (BadRequestClientException e) {
-            throw e;
-        } catch (ResourceNotFoundException e) {
-            throw e;
-        } catch (AccessDeniedException e) {
+        } catch (BadRequestClientException | ResourceNotFoundException | AccessDeniedException | SW360Exception e) {
             throw e;
         } catch (Exception e) {
             throw new SW360Exception(e.getMessage());
@@ -144,7 +138,13 @@ public class FossologyAdminController implements RepresentationModelProcessor<Re
     @GetMapping(value = FOSSOLOGY_URL + "/reServerConnection")
     public ResponseEntity<?> checkServerConnection() {
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
-        sw360FossologyAdminServices.serverConnection(sw360User);
+        try {
+            sw360FossologyAdminServices.serverConnection(sw360User);
+        } catch (AccessDeniedException e) {
+            throw e;
+        } catch (SW360Exception e) {
+            throw new BadRequestClientException(e.getWhy(), e);
+        }
         return ResponseEntity.ok(Series.SUCCESSFUL);
     }
 
@@ -174,13 +174,15 @@ public class FossologyAdminController implements RepresentationModelProcessor<Re
     }
     )
     @GetMapping(value = FOSSOLOGY_URL + "/configData")
-    public ResponseEntity<?> getConnectionConfigurationData()throws TException {
-        Map<String, Object> configData = new HashMap<>();
+    public ResponseEntity<?> getConnectionConfigurationData() throws TException {
+        Map<String, Object> configData;
         try {
             User sw360User = restControllerHelper.getSw360UserFromAuthentication();
             configData = sw360FossologyAdminServices.getConfig(sw360User);
+        } catch (AccessDeniedException | ResourceNotFoundException | BadRequestClientException e) {
+            throw e;
         } catch (Exception e) {
-            throw new TException(e.getMessage());
+            throw new TException(e.getMessage(), e);
         }
         return new ResponseEntity<>(configData, HttpStatus.OK);
     }
