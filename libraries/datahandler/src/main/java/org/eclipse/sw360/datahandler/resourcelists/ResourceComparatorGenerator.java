@@ -196,6 +196,8 @@ public class ResourceComparatorGenerator<T> {
         vulDTOMap.put(VulnerabilityDTO._Fields.TITLE, Comparator.comparing(VulnerabilityDTO::getTitle, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
         vulDTOMap.put(VulnerabilityDTO._Fields.PRIORITY, Comparator.comparing(VulnerabilityDTO::getPriority, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
         vulDTOMap.put(VulnerabilityDTO._Fields.PROJECT_RELEVANCE, Comparator.comparing(VulnerabilityDTO::getProjectRelevance, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
+        vulDTOMap.put(VulnerabilityDTO._Fields.INT_RELEASE_NAME, Comparator.comparing(VulnerabilityDTO::getIntReleaseName, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
+        vulDTOMap.put(VulnerabilityDTO._Fields.ACTION, Comparator.comparing(VulnerabilityDTO::getAction, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
         return Collections.unmodifiableMap(vulDTOMap);
     }
 
@@ -214,6 +216,10 @@ public class ResourceComparatorGenerator<T> {
         Map<VulnerabilitySummary._Fields, Comparator<VulnerabilitySummary>> vulSummaryMap = new HashMap<>();
         vulSummaryMap.put(VulnerabilitySummary._Fields.EXTERNAL_ID, Comparator.comparing(VulnerabilitySummary::getExternalId, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
         vulSummaryMap.put(VulnerabilitySummary._Fields.PRIORITY, Comparator.comparing(VulnerabilitySummary::getPriority, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
+        vulSummaryMap.put(VulnerabilitySummary._Fields.TITLE, Comparator.comparing(VulnerabilitySummary::getTitle, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
+        vulSummaryMap.put(VulnerabilitySummary._Fields.PROJECT_RELEVANCE, Comparator.comparing(VulnerabilitySummary::getProjectRelevance, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
+        vulSummaryMap.put(VulnerabilitySummary._Fields.INT_RELEASE_NAME, Comparator.comparing(VulnerabilitySummary::getIntReleaseName, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
+        vulSummaryMap.put(VulnerabilitySummary._Fields.ACTION, Comparator.comparing(VulnerabilitySummary::getAction, Comparator.nullsFirst(String.CASE_INSENSITIVE_ORDER)));
         return Collections.unmodifiableMap(vulSummaryMap);
     }
 
