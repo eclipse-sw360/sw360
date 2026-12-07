@@ -219,17 +219,16 @@ public class VMProcessor<T extends TBase> implements Runnable, Comparable<VMProc
                 VMProcessHandler.giveSyncHandlerBack(syncHandler.getUuid());
                 syncHandlerReturned = true;
             }
-        } catch (MalformedURLException | TException e) {
+        } catch (MalformedURLException | TException | RuntimeException e) {
             log.error(e.getMessage(), e);
-            // Wrap checked exceptions as unchecked since Runnable.run() cannot throw checked exceptions
-            throw new RuntimeException((Throwable) e);
+            // Log and return - don't propagate exception to executor
         } finally {
             // Guaranteed cleanup: destroy syncHandler if not returned to pool
             // This runs for both Exception and Error (OOM, StackOverflow, etc.)
             if (syncHandler != null && !syncHandlerReturned) {
                 try {
                     VMProcessHandler.destroySyncHandler(syncHandler.getUuid());
-                } catch (MalformedURLException | TException ex) {
+                } catch (MalformedURLException | TException | RuntimeException ex) {
                     log.warn("Failed to destroy syncHandler " + syncHandler.getUuid(), ex);
                 }
             }
