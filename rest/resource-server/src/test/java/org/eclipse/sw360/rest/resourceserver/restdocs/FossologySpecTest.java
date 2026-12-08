@@ -17,12 +17,15 @@ import org.apache.thrift.transport.TTransportException;
 import org.eclipse.sw360.datahandler.thrift.fossology.FossologyService;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.eclipse.sw360.rest.resourceserver.TestHelper;
+import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.hateoas.MediaTypes;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.io.IOException;
 import java.util.HashMap;
@@ -98,4 +101,37 @@ public class FossologySpecTest extends TestRestDocsSpecBase {
                 .andExpect(jsonPath("$.url").value("http://localhost:8000/url"))
                 .andExpect(jsonPath("$.folderId").value("1"));
     }
+
+            @Test
+            public void should_return_forbidden_when_configuration_access_is_denied() throws Exception {
+            given(this.fossologyAdminServices.getConfig(any()))
+                .willThrow(new AccessDeniedException("User is not admin"));
+
+            mockMvc.perform(get("/api/fossology/configData")
+                .contentType(MediaTypes.HAL_JSON)
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .andExpect(status().isForbidden());
+            }
+
+            @Test
+            public void should_return_not_found_when_configuration_is_missing() throws Exception {
+            given(this.fossologyAdminServices.getConfig(any()))
+                .willThrow(new ResourceNotFoundException("Fossology configuration not found"));
+
+            mockMvc.perform(get("/api/fossology/configData")
+                .contentType(MediaTypes.HAL_JSON)
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .andExpect(status().isNotFound());
+            }
+
+            @Test
+            public void should_return_bad_request_when_configuration_is_invalid() throws Exception {
+            given(this.fossologyAdminServices.getConfig(any()))
+                .willThrow(new BadRequestClientException("Invalid Fossology configuration"));
+
+            mockMvc.perform(get("/api/fossology/configData")
+                .contentType(MediaTypes.HAL_JSON)
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .andExpect(status().isBadRequest());
+            }
 }
