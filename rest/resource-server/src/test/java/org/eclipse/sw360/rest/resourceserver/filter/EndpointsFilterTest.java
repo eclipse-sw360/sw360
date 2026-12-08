@@ -84,4 +84,68 @@ class EndpointsFilterTest {
         Mockito.verifyNoInteractions(filterChain);
         assertEquals(HttpServletResponse.SC_SERVICE_UNAVAILABLE, response.getStatus());
     }
+
+    @Test
+    void should_block_security_user_write_on_blacklisted_path_with_other_method() throws Exception {
+        RestControllerHelper<?> restControllerHelper = mockHelperWithUserGroup(UserGroup.SECURITY_USER);
+        EndpointsFilter filter = new EndpointsFilter(restControllerHelper, "/api/components/{id}:PATCH");
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain filterChain = Mockito.mock(FilterChain.class);
+        filter.doFilterInternal(new MockHttpServletRequest("DELETE", "/api/components/abc123"), response, filterChain);
+
+        Mockito.verifyNoInteractions(filterChain);
+        assertEquals(HttpServletResponse.SC_SERVICE_UNAVAILABLE, response.getStatus());
+    }
+
+    @Test
+    void should_allow_user_write_on_blacklisted_path_with_other_method() throws Exception {
+        RestControllerHelper<?> restControllerHelper = mockHelperWithUserGroup(UserGroup.USER);
+        EndpointsFilter filter = new EndpointsFilter(restControllerHelper, "/api/components/{id}:PATCH");
+
+        MockHttpServletRequest request = new MockHttpServletRequest("DELETE", "/api/components/abc123");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain filterChain = Mockito.mock(FilterChain.class);
+        filter.doFilterInternal(request, response, filterChain);
+
+        verify(filterChain).doFilter(request, response);
+        assertEquals(HttpServletResponse.SC_OK, response.getStatus());
+    }
+
+    @Test
+    void should_block_blacklisted_security_user_exempt_endpoint() throws Exception {
+        RestControllerHelper<?> restControllerHelper = mockHelperWithUserGroup(UserGroup.ADMIN);
+        EndpointsFilter filter = new EndpointsFilter(restControllerHelper, "/api/users/tokens:POST");
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain filterChain = Mockito.mock(FilterChain.class);
+        filter.doFilterInternal(new MockHttpServletRequest("POST", "/api/users/tokens"), response, filterChain);
+
+        Mockito.verifyNoInteractions(filterChain);
+        assertEquals(HttpServletResponse.SC_SERVICE_UNAVAILABLE, response.getStatus());
+    }
+
+    @Test
+    void should_block_every_method_blacklisted_for_the_same_path() throws Exception {
+        RestControllerHelper<?> restControllerHelper = mockHelperWithUserGroup(UserGroup.USER);
+        EndpointsFilter filter = new EndpointsFilter(restControllerHelper,
+                "/api/components/{id}:PATCH,/api/components/{id}:DELETE");
+
+        for (String method : new String[]{"PATCH", "DELETE"}) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            FilterChain filterChain = Mockito.mock(FilterChain.class);
+            filter.doFilterInternal(new MockHttpServletRequest(method, "/api/components/abc123"), response, filterChain);
+
+            Mockito.verifyNoInteractions(filterChain);
+            assertEquals(HttpServletResponse.SC_SERVICE_UNAVAILABLE, response.getStatus(), method);
+        }
+    }
+
+    private static RestControllerHelper<?> mockHelperWithUserGroup(UserGroup userGroup) {
+        RestControllerHelper<?> restControllerHelper = Mockito.mock(RestControllerHelper.class);
+        User user = new User();
+        user.setUserGroup(userGroup);
+        when(restControllerHelper.getSw360UserFromAuthentication()).thenReturn(user);
+        return restControllerHelper;
+    }
 }
