@@ -215,7 +215,8 @@ class ResourceManagementRulesTest extends SW360ArchitectureTest {
                     }
                 };
 
-        // TODO: Sw360ReleaseService and Sw360LicenseService should be refactored
+        // TODO: Sw360ReleaseService should be refactored
+        // TODO: Sw360LicenseService false positive from try-with-resources bytecode analysis
         ArchRule rule = classes()
                 .that().resideInAPackage("..rest.resourceserver..")
                 .and().doNotHaveSimpleName("Sw360ReleaseService")
