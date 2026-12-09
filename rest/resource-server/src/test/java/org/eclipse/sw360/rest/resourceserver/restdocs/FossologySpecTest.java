@@ -56,7 +56,7 @@ public class FossologySpecTest extends TestRestDocsSpecBase {
                 new User("admin@sw360.org", "sw360").setId("123456789"));
         when(fossologyAdminServices.getThriftFossologyClient()).thenReturn(fossologyClient);
         when(fossologyClient.getFossologyConfig()).thenReturn(fossologyConfig);
-        Mockito.doNothing().when(fossologyAdminServices).saveConfig(any(), any(), any(), any(), any(), any());
+        Mockito.doNothing().when(fossologyAdminServices).saveConfig(any(), any(Map.class));
         Mockito.doNothing().when(fossologyAdminServices).serverConnection(any());
     }
 
