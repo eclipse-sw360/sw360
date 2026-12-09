@@ -80,7 +80,11 @@ The Thrift request timeout defaults are set directly in the Docker
   `5000`).
 * `backend.timeout.read`: Read timeout in milliseconds (default: `600000`).
 
-#### Thrift backend connection pooling
+#### Thrift backend transport and connection pooling
+* `BACKEND_THRIFT_MAX_MESSAGE_SIZE`: Maximum Thrift message size in bytes
+    (default: `104857600`).
+* `BACKEND_THRIFT_MAX_FRAME_SIZE`: Maximum Thrift frame size in bytes
+    (default: `16384000`).
 * `BACKEND_THRIFT_MAX_CONNECTIONS_TOTAL`: Max total pooled connections to backend (default: `200`).
 * `BACKEND_THRIFT_MAX_CONNECTIONS_PER_ROUTE`: Max pooled connections per backend route (default: `100`).
 * `BACKEND_THRIFT_IDLE_EVICT_SECONDS`: Validate idle pooled connections before reuse; set below
