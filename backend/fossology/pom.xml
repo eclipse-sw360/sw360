@@ -30,6 +30,11 @@
     </properties>
 
     <dependencies>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-test</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Core SW360 Dependencies -->
         <dependency>
             <groupId>org.eclipse.sw360</groupId>

@@ -85,7 +85,11 @@ public class FossologyAdminController implements RepresentationModelProcessor<Re
             @Parameter(description = "Request body containing the configuration parameters. The parameters are:\n" +
                     "`url`: The URL of the FOSSology server.\n" +
                     "`folderId`: The ID of the folder in FOSSology.\n" +
-                    "`token`: The access token for FOSSology.\n" +
+                    "`token`: Static access token (legacy); not required when OAuth is configured.\n" +
+                    "`tokenUrl`: HTTPS OAuth token endpoint (e.g., https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token).\n" +
+                    "`clientId`: OAuth application ID.\n" +
+                    "`clientSecret`: OAuth client secret.\n" +
+                    "`scope`: OAuth scope, e.g., api://<application-id>/.default. All four OAuth fields are required together and take precedence over token.\n" +
                     "`downloadTimeout`: (Optional) The timeout for attachment download from CouchDB.\n" +
                     "`downloadTimeoutUnit`: (Required with `downloadTimeout`) The unit of the download timeout (e.g., `MINUTES`, `SECONDS`).",
                     schema = @Schema(
@@ -94,6 +98,10 @@ public class FossologyAdminController implements RepresentationModelProcessor<Re
                                     @StringToClassMapItem(key = "url", value = String.class),
                                     @StringToClassMapItem(key = "folderId", value = String.class),
                                     @StringToClassMapItem(key = "token", value = String.class),
+                                    @StringToClassMapItem(key = "tokenUrl", value = String.class),
+                                    @StringToClassMapItem(key = "clientId", value = String.class),
+                                    @StringToClassMapItem(key = "clientSecret", value = String.class),
+                                    @StringToClassMapItem(key = "scope", value = String.class),
                                     @StringToClassMapItem(key = "downloadTimeout", value = String.class),
                                     @StringToClassMapItem(key = "downloadTimeoutUnit", value = TimeUnit.class)
                             },
@@ -101,24 +109,21 @@ public class FossologyAdminController implements RepresentationModelProcessor<Re
                                     {
                                       "url": "https://fossology.com/repo/api/v2/",
                                       "folderId": "2",
-                                      "token": "dead.beef",
+                                      "tokenUrl": "https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token",
+                                      "clientId": "<application-id>",
+                                      "clientSecret": "<client-secret>",
+                                      "scope": "api://<application-id>/.default",
                                       "downloadTimeout": "5",
                                       "downloadTimeoutUnit": "MINUTES"
                                     }""",
-                            requiredProperties = {"url", "folderId", "token"}
+                            requiredProperties = {"url", "folderId"}
                     )
             )
             @RequestBody Map<String, String> request
     ) throws SW360Exception {
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
-        String url = request.get("url");
-        String folderId = request.get("folderId");
-        String token = request.get("token");
-        String downloadTimeout = request.get("downloadTimeout");
-        String downloadTimeoutUnit = request.get("downloadTimeoutUnit");
         try {
-            sw360FossologyAdminServices.saveConfig(sw360User, url, folderId, token,
-                    downloadTimeout, downloadTimeoutUnit);
+            sw360FossologyAdminServices.saveConfig(sw360User, request);
         } catch (SW360Exception e) {
             throw new BadRequestClientException(e.getWhy(), e);
         } catch (BadRequestClientException e) {
@@ -161,6 +166,7 @@ public class FossologyAdminController implements RepresentationModelProcessor<Re
                                             example = """
                                                     {
                                                         "isTokenSet": true,
+                                                        "isClientSecretSet": false,
                                                         "url": "http://localhost:8000/url",
                                                         "folderId": "1"
                                                     }
