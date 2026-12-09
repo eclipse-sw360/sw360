@@ -13,6 +13,8 @@ package org.eclipse.sw360.exporter.utils;
 
 import java.io.*;
 import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
@@ -21,6 +23,11 @@ import java.util.zip.ZipOutputStream;
  * @author johannes.najjar@tngtech.com
  */
 public class ZipTools {
+    public static final int DEFAULT_MAX_ENTRIES = 100;
+    public static final long DEFAULT_MAX_ENTRY_SIZE_BYTES = 50L * 1024 * 1024;
+    public static final long DEFAULT_MAX_TOTAL_SIZE_BYTES = 100L * 1024 * 1024;
+    private static final int BUFFER_SIZE = 2048;
+
     public static void addToZip(ZipOutputStream zipOutputStream, String filename, InputStream bit) throws IOException {
         zipOutputStream.putNextEntry(new ZipEntry(filename));
         byte[] buffer = new byte[1024];
@@ -31,27 +38,85 @@ public class ZipTools {
         zipOutputStream.closeEntry();
     }
 
+    /**
+     * Extracts all file entries from a ZIP stream into {@code inputMap} using default entry-count
+     * and uncompressed-size safeguards.
+     */
     public static void extractZipToInputStreamMap(InputStream in, HashMap<String, InputStream> inputMap) throws IOException {
-        ZipInputStream zis = new ZipInputStream(new BufferedInputStream(in));
-        /** I assume that the license Zip will not be so big and I can keep it in memory with impunity**/
-        /** Nevertheless I do not want to go through the file twice, so read first and then check :) **/
-        final int BUFFER = 2048;
-        byte data[] = new byte[BUFFER];
-        ZipEntry entry;
-        int count;
-        while ((entry = zis.getNextEntry()) != null) {
-            final ByteArrayOutputStream bufferStream = new ByteArrayOutputStream();
-            while ((count = zis.read(data, 0, BUFFER)) != -1) {
-                bufferStream.write(data, 0, count);
+        extractZipToInputStreamMap(
+                in,
+                (Map<String, InputStream>) inputMap,
+                DEFAULT_MAX_ENTRIES,
+                DEFAULT_MAX_ENTRY_SIZE_BYTES,
+                DEFAULT_MAX_TOTAL_SIZE_BYTES);
+    }
+
+    /**
+     * Extracts all file entries from a ZIP stream into {@code inputMap} while enforcing bounds on
+     * entry count, per-entry uncompressed bytes, and total uncompressed bytes.
+     */
+    public static void extractZipToInputStreamMap(
+            InputStream in,
+            Map<String, InputStream> inputMap,
+            int maxEntries,
+            long maxEntrySizeBytes,
+            long maxTotalSizeBytes) throws IOException {
+        Objects.requireNonNull(in, "Input stream must not be null");
+        Objects.requireNonNull(inputMap, "Target map must not be null");
+        if (maxEntries <= 0 || maxEntrySizeBytes <= 0 || maxTotalSizeBytes <= 0) {
+            throw new IllegalArgumentException("Zip extraction limits must be positive");
+        }
+
+        byte[] data = new byte[BUFFER_SIZE];
+        int entryCount = 0;
+        long totalBytesRead = 0;
+
+        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(in))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                try {
+                    if (entry.isDirectory()) {
+                        continue;
+                    }
+                    entryCount++;
+                    if (entryCount > maxEntries) {
+                        throw new IOException("Zip archive exceeds maximum allowed entry count of " + maxEntries);
+                    }
+                    byte[] entryBytes = readBoundedEntry(
+                            zis, entry.getName(), data, maxEntrySizeBytes, maxTotalSizeBytes, totalBytesRead);
+                    totalBytesRead += entryBytes.length;
+                    inputMap.put(entry.getName(), new ByteArrayInputStream(entryBytes));
+                } finally {
+                    zis.closeEntry();
+                }
             }
-            bufferStream.flush();
-            bufferStream.close();
-
-            final ByteArrayInputStream inputStream = new ByteArrayInputStream(bufferStream.toByteArray());
-
-            inputMap.put(entry.getName(), inputStream);
         }
     }
 
-
+    private static byte[] readBoundedEntry(
+            ZipInputStream zis,
+            String entryName,
+            byte[] buffer,
+            long maxEntrySizeBytes,
+            long maxTotalSizeBytes,
+            long totalBytesBeforeEntry) throws IOException {
+        ByteArrayOutputStream bufferStream = new ByteArrayOutputStream();
+        long entryBytesRead = 0;
+        int count;
+        while ((count = zis.read(buffer, 0, buffer.length)) != -1) {
+            entryBytesRead += count;
+            if (entryBytesRead > maxEntrySizeBytes) {
+                throw new IOException(
+                        "Zip entry '" + entryName + "' exceeds maximum allowed uncompressed size of "
+                                + maxEntrySizeBytes + " bytes");
+            }
+            if (totalBytesBeforeEntry + entryBytesRead > maxTotalSizeBytes) {
+                throw new IOException(
+                        "Zip archive exceeds maximum allowed total uncompressed size of "
+                                + maxTotalSizeBytes + " bytes");
+            }
+            bufferStream.write(buffer, 0, count);
+        }
+        return bufferStream.toByteArray();
+    }
 }
