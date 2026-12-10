@@ -477,7 +477,8 @@ public class SW360ReportController implements RepresentationModelProcessor<Repos
                     break;
             }
         }
-        switch (format) {
+        final ReportFormat effectiveFormat = format != null ? format : ReportFormat.EXCEL;
+        switch (effectiveFormat) {
             case CSV:
                 response.setContentType(SW360Constants.CONTENT_TYPE_CSV);
                 break;
@@ -547,6 +548,9 @@ public class SW360ReportController implements RepresentationModelProcessor<Repos
                     break;
                 case LICENSE_INFO:
                     try (var licenseInfoStream = sw360ReportService.getLicenseInfoReportStreamFromUrl(token)) {
+                        if (null == licenseInfoStream) {
+                            throw new TException("No data available for the user " + user.getEmail());
+                        }
                         String projectId = request.getParameter("projectId");
                         if (projectId != null) {
                             fileName = sw360ReportService.getGenericLicInfoFileName(user, projectId,

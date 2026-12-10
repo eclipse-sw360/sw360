@@ -10,23 +10,28 @@
 package org.eclipse.sw360.rest.resourceserver.report;
 
 import org.apache.thrift.TException;
+import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.thrift.MainlineState;
 import org.eclipse.sw360.datahandler.thrift.ProjectReleaseRelationship;
 import org.eclipse.sw360.datahandler.thrift.ReleaseRelationship;
+import org.eclipse.sw360.datahandler.thrift.ReportFormat;
 import org.eclipse.sw360.datahandler.thrift.RequestStatus;
 import org.eclipse.sw360.datahandler.thrift.RequestSummary;
 import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.Source;
 import org.eclipse.sw360.datahandler.thrift.attachments.*;
+import org.eclipse.sw360.datahandler.thrift.components.ComponentService;
 import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.datahandler.thrift.components.ReleaseLink;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfoFile;
+import org.eclipse.sw360.datahandler.thrift.licenses.LicenseService;
 import org.eclipse.sw360.datahandler.thrift.projects.*;
 import org.eclipse.sw360.datahandler.thrift.projects.SW360ReportBean;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.eclipse.sw360.rest.resourceserver.attachment.Sw360AttachmentService;
 import org.eclipse.sw360.rest.resourceserver.component.Sw360ComponentService;
+import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
 import org.eclipse.sw360.rest.resourceserver.license.Sw360LicenseService;
 import org.eclipse.sw360.rest.resourceserver.licenseinfo.Sw360LicenseInfoService;
 import org.eclipse.sw360.rest.resourceserver.project.Sw360ProjectService;
@@ -43,6 +48,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -51,7 +57,6 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
 
 @ExtendWith(MockitoExtension.class)
 public class SW360ReportServiceTest {
@@ -212,5 +217,115 @@ public class SW360ReportServiceTest {
 
         assertNotNull(exception.getWhy());
         assertTrue(exception.getWhy().contains("An error occurred while exporting xml SBOM for project: parentId"));
+    }
+
+    @Test
+    public void should_generate_document_names_for_supported_modules_and_formats() throws TException {
+        ProjectService.Iface projectClientMock = mock(ProjectService.Iface.class);
+        sw360ReportService.projectclient = projectClientMock;
+        parentProject.setVersion("2.0");
+        given(projectClientMock.getProjectById("parentId", testUser)).willReturn(parentProject);
+
+        String projectCsv = sw360ReportService.getDocumentName(
+                testUser, "parentId", SW360Constants.PROJECTS, ReportFormat.CSV);
+        assertTrue(projectCsv.startsWith("project-Parent Project-2.0-"));
+        assertTrue(projectCsv.endsWith(".csv"));
+
+        String allProjectsXlsx = sw360ReportService.getDocumentName(testUser, null, SW360Constants.PROJECTS);
+        assertTrue(allProjectsXlsx.startsWith("projects-"));
+        assertTrue(allProjectsXlsx.endsWith(".xlsx"));
+
+        String componentsJson = sw360ReportService.getDocumentName(
+                testUser, null, SW360Constants.COMPONENTS, ReportFormat.JSON);
+        assertTrue(componentsJson.startsWith("components-"));
+        assertTrue(componentsJson.endsWith(".json"));
+
+        String licensesXml = sw360ReportService.getDocumentName(
+                testUser, null, SW360Constants.LICENSES, ReportFormat.XML);
+        assertTrue(licensesXml.startsWith("licenses-"));
+        assertTrue(licensesXml.endsWith(".xml"));
+
+        String eccName = sw360ReportService.getDocumentName(
+                testUser, "parentId", SW360Constants.PROJECT_RELEASE_SPREADSHEET_WITH_ECCINFO, ReportFormat.EXCEL);
+        assertTrue(eccName.startsWith("releases-Parent Project-2.0-"));
+        assertTrue(eccName.endsWith(".xlsx"));
+    }
+
+    @Test
+    public void should_generate_sbom_obligations_and_source_bundle_filenames() throws TException {
+        ProjectService.Iface projectClientMock = mock(ProjectService.Iface.class);
+        sw360ReportService.projectclient = projectClientMock;
+        parentProject.setVersion("1.5");
+        given(projectClientMock.getProjectById("parentId", testUser)).willReturn(parentProject);
+
+        String sbomJson = sw360ReportService.getSBOMFileName(testUser, "parentId", SW360Constants.SBOM, "json");
+        assertTrue(sbomJson.startsWith("project_Parent Project(1.5)_"));
+        assertTrue(sbomJson.endsWith("_SBOM.json"));
+
+        String sbomXml = sw360ReportService.getSBOMFileName(testUser, "parentId", SW360Constants.SBOM, "xml");
+        assertTrue(sbomXml.endsWith("_SBOM.xml"));
+
+        assertEquals("", sw360ReportService.getSBOMFileName(testUser, null, SW360Constants.SBOM, "json"));
+
+        String oblProjectName = sw360ReportService.getObligationsFileName(testUser, "parentId", ReportFormat.EXCEL);
+        assertTrue(oblProjectName.startsWith("obligations-Parent Project-1.5-"));
+        assertTrue(oblProjectName.endsWith(".xlsx"));
+
+        String oblDefaultName = sw360ReportService.getObligationsFileName(testUser, null, ReportFormat.CSV);
+        assertTrue(oblDefaultName.startsWith("obligations-"));
+        assertTrue(oblDefaultName.endsWith(".csv"));
+
+        String bundleName = sw360ReportService.getSourceCodeBundleName("parentId", testUser);
+        assertTrue(bundleName.startsWith("SourceCodeBundle-Parent Project-"));
+        assertTrue(bundleName.endsWith(".zip"));
+    }
+
+    @Test
+    public void should_reject_invalid_obligations_report_requests() throws TException {
+        ProjectService.Iface projectClientMock = mock(ProjectService.Iface.class);
+        sw360ReportService.projectclient = projectClientMock;
+        given(projectClientMock.getProjectById("missingId", testUser)).willReturn(null);
+
+        SW360Exception blankIdEx = assertThrows(SW360Exception.class,
+                () -> sw360ReportService.getObligationsReportBuffer(testUser, " ", ReportFormat.EXCEL));
+        assertNotNull(blankIdEx.getWhy());
+        assertTrue(blankIdEx.getWhy().contains("Project Id cannot be empty"));
+
+        SW360Exception badFormatEx = assertThrows(SW360Exception.class,
+                () -> sw360ReportService.getObligationsReportBuffer(testUser, "parentId", ReportFormat.CSV));
+        assertNotNull(badFormatEx.getWhy());
+        assertTrue(badFormatEx.getWhy().contains("Only xlsx format is supported"));
+
+        SW360Exception missingProjEx = assertThrows(SW360Exception.class,
+                () -> sw360ReportService.getObligationsReportBuffer(testUser, "missingId", ReportFormat.EXCEL));
+        assertNotNull(missingProjEx.getWhy());
+        assertTrue(missingProjEx.getWhy().contains("No project record found"));
+    }
+
+    @Test
+    public void should_delegate_buffer_and_download_stream_calls_to_thrift_clients() throws TException {
+        ProjectService.Iface projectClientMock = mock(ProjectService.Iface.class);
+        ComponentService.Iface componentClientMock = mock(ComponentService.Iface.class);
+        LicenseService.Iface licenseClientMock = mock(LicenseService.Iface.class);
+        sw360ReportService.projectclient = projectClientMock;
+        sw360ReportService.componentclient = componentClientMock;
+        sw360ReportService.licenseClient = licenseClientMock;
+
+        ByteBuffer expected = ByteBuffer.wrap(new byte[] {1, 2, 3});
+        SW360ReportBean bean = new SW360ReportBean();
+
+        given(projectClientMock.getProjectReportBuffer(testUser, "parentId", bean)).willReturn(expected);
+        given(projectClientMock.downloadExcel(testUser, true, "tokP")).willReturn(expected);
+        given(componentClientMock.getComponentReportBuffer(testUser, false, ReportFormat.JSON)).willReturn(expected);
+        given(componentClientMock.downloadExcel(testUser, false, "tokC")).willReturn(expected);
+        given(licenseClientMock.getLicenseReportDataStream()).willReturn(expected);
+        given(licenseClientMock.downloadExcel("tokL")).willReturn(expected);
+
+        assertEquals(expected, sw360ReportService.getProjectReportBuffer(testUser, "parentId", bean));
+        assertEquals(expected, sw360ReportService.getReportStreamFromURl(testUser, true, "tokP"));
+        assertEquals(expected, sw360ReportService.getComponentBuffer(testUser, false, ReportFormat.JSON));
+        assertEquals(expected, sw360ReportService.getComponentReportStreamFromURl(testUser, false, "tokC"));
+        assertEquals(expected, sw360ReportService.getLicenseBuffer());
+        assertEquals(expected, sw360ReportService.getLicenseReportStreamFromURl("tokL"));
     }
 }

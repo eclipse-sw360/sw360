@@ -106,9 +106,7 @@ class TestCoverageCompletenessRulesTest extends SW360ArchitectureTest {
             "VersionController",
             // Cross-cutting service tested transitively
             "Sw360CustomUserDetailsService",
-            // TODO: Add tests for these classes (pre-existing gaps)
-            "SW360ReportController",        // 2 endpoints -- no tests
-            "SW360ReportService",
+            // TODO: Add tests for this class (pre-existing gap)
             "SW360SPDXDocumentService"
     );
 

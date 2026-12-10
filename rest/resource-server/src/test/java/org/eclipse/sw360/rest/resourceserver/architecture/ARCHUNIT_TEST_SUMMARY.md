@@ -260,7 +260,7 @@ This document provides a comprehensive overview of all ArchUnit architecture tes
 
 | Constant | Classes | Reason |
 |----------|---------|--------|
-| `EXCLUDED_CLASSES` | `VersionController`, `Sw360CustomUserDetailsService`, `LicenseInfoController`, `SW360ReportController`, `Sw360LicenseInfoService`, `SW360ReportService`, `SW360SPDXDocumentService` | Infrastructure or pre-existing gaps (TODO markers) |
+| `EXCLUDED_CLASSES` | `VersionController`, `Sw360CustomUserDetailsService`, `LicenseInfoController`, `Sw360LicenseInfoService`, `SW360SPDXDocumentService` | Infrastructure or pre-existing gaps (TODO markers) |
 | `ENDPOINT_RATIO_EXCLUDED` | `FossologyAdminController`, `AttachmentCleanUpController` | Known endpoint-to-test ratio gaps |
 
 ---
