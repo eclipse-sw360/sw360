@@ -271,6 +271,7 @@ public class ThriftEnumUtils {
             .put(UserGroup.ECC_ADMIN, "ECC Admin")
             .put(UserGroup.SECURITY_ADMIN, "Security Admin")
             .put(UserGroup.SW360_ADMIN, "SW360 Admin")
+            .put(UserGroup.SUPER_ADMIN, "Super Admin")
             .put(UserGroup.SECURITY_USER, "Security User")
             .build();
 

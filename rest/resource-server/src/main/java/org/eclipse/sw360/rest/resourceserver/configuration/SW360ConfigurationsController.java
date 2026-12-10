@@ -34,6 +34,7 @@ import org.springframework.hateoas.server.RepresentationModelProcessor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -42,6 +43,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.InvalidPropertiesFormatException;
 import java.util.Map;
@@ -59,6 +61,9 @@ public class SW360ConfigurationsController implements RepresentationModelProcess
 
     @NonNull
     private final RestControllerHelper restControllerHelper;
+
+    @NonNull
+    private final SW360UiConfigurationEventService uiConfigurationEventService;
 
     @NonNull
     SW360ConfigurationsService sw360ConfigurationsService;
@@ -107,6 +112,15 @@ public class SW360ConfigurationsController implements RepresentationModelProcess
             configs = sw360ConfigurationsService.getSW360ConfigFromProperties();
         }
         return ResponseEntity.ok(sw360ConfigurationsService.filterAdminOnlyKeys(configs, sw360User));
+    }
+
+    @PreAuthorize("hasAuthority('READ')")
+    @GetMapping(value = SW360_CONFIG_URL + "/ui-customization/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @Operation(summary = "Subscribe to UI configuration changes",
+            description = "Streams notifications when the global UI configuration changes.")
+    @ApiResponse(responseCode = "200", description = "UI configuration event stream opened")
+    public SseEmitter streamUiConfigurationChanges() {
+        return uiConfigurationEventService.subscribe();
     }
 
     @PreAuthorize("hasAuthority('ADMIN')")
@@ -294,6 +308,11 @@ public class SW360ConfigurationsController implements RepresentationModelProcess
                         "Configurations are being updated by another administrator, please try again later");
             } else if (updateStatus.equals(RequestStatus.INVALID_INPUT)) {
                 throw new BadRequestClientException("Invalid configurations, unable to find DB container.");
+            } else if (updateStatus.equals(RequestStatus.ACCESS_DENIED)) {
+                throw new AccessDeniedException("Only super administrators can change UI customization settings");
+            }
+            if (updateStatus == RequestStatus.SUCCESS && (configFor == null || configFor == ConfigFor.UI_CONFIGURATION)) {
+                uiConfigurationEventService.publishConfigurationChange();
             }
         } catch (InvalidPropertiesFormatException invalidPropertiesFormatException) {
             throw new BadRequestClientException(invalidPropertiesFormatException.getMessage(),

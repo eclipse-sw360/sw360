@@ -55,11 +55,15 @@ public class PermissionUtils {
     }
 
     public static boolean isAdmin(User user) {
-        return isInGroup(user, UserGroup.SW360_ADMIN) || isInGroup(user, UserGroup.ADMIN);
+        return isInGroup(user, UserGroup.SW360_ADMIN) || isInGroup(user, UserGroup.ADMIN) || isSuperAdmin(user);
     }
 
     public static boolean isAdminBySecondaryRoles(Set<UserGroup> roles) {
-        return roles.contains(UserGroup.SW360_ADMIN) || roles.contains(UserGroup.ADMIN);
+        return roles.contains(UserGroup.SW360_ADMIN) || roles.contains(UserGroup.ADMIN) || roles.contains(UserGroup.SUPER_ADMIN);
+    }
+
+    public static boolean isSuperAdmin(User user) {
+        return isInGroup(user, UserGroup.SUPER_ADMIN);
     }
 
     public static boolean isClearingAdmin(User user) {
@@ -122,6 +126,8 @@ public class PermissionUtils {
                 return isAdmin(user);
             case ADMIN:
                 return isAdmin(user);
+            case SUPER_ADMIN:
+                return isSuperAdmin(user);
             case SECURITY_USER:
                 return isSecurityUser(user);
             default:
@@ -146,6 +152,8 @@ public class PermissionUtils {
                 return isAdminBySecondaryRoles(secondaryRoles);
             case ADMIN:
                 return isAdminBySecondaryRoles(secondaryRoles);
+            case SUPER_ADMIN:
+                return secondaryRoles.contains(UserGroup.SUPER_ADMIN);
             default:
                 throw new IllegalArgumentException("Unknown role: " + role);
         }

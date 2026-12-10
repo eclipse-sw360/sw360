@@ -83,6 +83,8 @@ public class SW360ConfigKeys {
     // Properties purely used by UI
     // This property is used to enable/disable linked projects display in the UI
     public static final String UI_ENABLE_LINKED_PROJECTS_DISPLAY = "ui.enable.linked.projects.display";
+    public static final String UI_CUSTOMIZATION = "ui.customization";
+    public static final String UI_CUSTOMIZATION_LIVE_UPDATES = "ui.customization.live.updates";
     // This property is used in Project Administration
     public static final String UI_CLEARING_TEAMS = "ui.clearing.teams";
     // This property add "Unknown" team to the clearing teams list
@@ -176,7 +178,7 @@ public class SW360ConfigKeys {
             UI_ENABLE_USER_GENERAL_INFORMATION_WRITE_ACCESS,
             UI_PROGRAMMING_LANGUAGES, UI_PROJECT_EXTERNALKEYS, UI_PROJECT_EXTERNALURLS,
             UI_PROJECT_TAG, UI_PROJECT_TYPE, UI_RELEASE_EXTERNALKEYS, UI_SOFTWARE_PLATFORMS, UI_STATE,
-            UI_ENABLE_LINKED_PROJECTS_DISPLAY
+            UI_ENABLE_LINKED_PROJECTS_DISPLAY, UI_CUSTOMIZATION, UI_CUSTOMIZATION_LIVE_UPDATES
     );
 
     private SW360ConfigKeys() {

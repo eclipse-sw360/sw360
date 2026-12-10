@@ -247,6 +247,11 @@ public class UserController implements RepresentationModelProcessor<RepositoryLi
         if (!PermissionUtils.isAdmin(sw360User)) {
             throw new AccessDeniedException("User is not authorized to create users");
         }
+        if (!PermissionUtils.isSuperAdmin(sw360User) && user.getSecondaryDepartmentsAndRoles() != null
+                && user.getSecondaryDepartmentsAndRoles().values().stream()
+                .anyMatch(roles -> roles != null && roles.contains(UserGroup.SUPER_ADMIN))) {
+            throw new AccessDeniedException("Only super administrators can grant super administrator roles");
+        }
         if (CommonUtils.isNullEmptyOrWhitespace(user.getPassword())) {
             throw new BadRequestClientException(
                     "Password can not be null or empty or whitespace!");
@@ -459,6 +464,14 @@ public class UserController implements RepresentationModelProcessor<RepositoryLi
         }
 
         User userToUpdate = userService.getUser(id);
+        User actor = restControllerHelper.getSw360UserFromAuthentication();
+        if (!PermissionUtils.isSuperAdmin(actor)
+                && (PermissionUtils.isSuperAdmin(userToUpdate) || user.getUserGroup() == UserGroup.SUPER_ADMIN
+                || (user.getSecondaryDepartmentsAndRoles() != null
+                && user.getSecondaryDepartmentsAndRoles().values().stream()
+                .anyMatch(roles -> roles != null && roles.contains(UserGroup.SUPER_ADMIN))))) {
+            throw new AccessDeniedException("Only super administrators can grant or modify super administrator accounts");
+        }
         preserveReadOnlyGeneralInformationFields(userToUpdate, user);
         userToUpdate = this.restControllerHelper.updateUser(userToUpdate, user);
 

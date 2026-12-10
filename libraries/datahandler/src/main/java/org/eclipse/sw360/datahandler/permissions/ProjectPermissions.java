@@ -140,7 +140,7 @@ public class ProjectPermissions extends DocumentPermissions<Project> {
         ImmutableSet<UserGroup> clearingAdminRoles=ImmutableSet.of(UserGroup.CLEARING_ADMIN,
                 UserGroup.CLEARING_EXPERT);
         ImmutableSet<UserGroup> adminRoles=ImmutableSet.of(UserGroup.ADMIN,
-                UserGroup.SW360_ADMIN);
+                UserGroup.SW360_ADMIN, UserGroup.SUPER_ADMIN);
         if (action == RequestedAction.READ) {
             return isVisible(user).test(document);
         } else if (document.getClearingState() == ProjectClearingState.CLOSED) {

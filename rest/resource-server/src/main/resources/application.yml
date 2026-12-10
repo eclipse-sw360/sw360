@@ -95,6 +95,8 @@ sw360:
     # all clients authenticate via JWT or API token only.
     http-basic:
       enabled: true
+  ui-customization:
+    exempt-client-ids: ui-customization-exempt
 
 blacklist:
   sw360:

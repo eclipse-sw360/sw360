@@ -401,8 +401,53 @@ public class Sw360ImportExportService {
             throw new BadRequestClientException("CSV file is empty or contains no valid data records");
         }
 
+        UserService.Iface userClient;
+        List<User> existingUsers;
+        try {
+            userClient = ThriftClients.makeUserClient();
+            existingUsers = userClient.getAllUsers();
+        } catch (TException e) {
+            throw new IllegalStateException("Unable to load users for CSV import", e);
+        }
+        Map<String, User> usersByEmail = new HashMap<>();
+        Map<String, User> usersByExternalId = new HashMap<>();
+        Set<String> superAdminEmails = new HashSet<>();
+        Set<String> superAdminExternalIds = new HashSet<>();
+        for (User existing : existingUsers) {
+            if (existing.getEmail() != null) usersByEmail.put(existing.getEmail(), existing);
+            if (existing.getExternalid() != null && !existing.getExternalid().isBlank()) {
+                usersByExternalId.put(existing.getExternalid(), existing);
+            }
+            if (PermissionUtils.isSuperAdmin(existing)) {
+                if (existing.getEmail() != null) superAdminEmails.add(existing.getEmail());
+                if (existing.getExternalid() != null && !existing.getExternalid().isBlank()) {
+                    superAdminExternalIds.add(existing.getExternalid());
+                }
+            }
+        }
+        Set<String> importedEmails = new HashSet<>();
+        Set<String> importedExternalIds = new HashSet<>();
+        Set<String> importedUserIds = new HashSet<>();
+        int restrictedUsers = 0;
         for (UserCSV user : csvRecords) {
-            if (Sw360UserService.syncUser(user)) {
+            User existing = usersByEmail.get(user.getEmail());
+            if (existing == null && user.getGid() != null && !user.getGid().isBlank()) {
+                existing = usersByExternalId.get(user.getGid());
+            }
+            if (!PermissionUtils.isSuperAdmin(sw360User)
+                    && (UserGroup.SUPER_ADMIN.name().equals(user.getGroup()) || PermissionUtils.isSuperAdmin(existing)
+                    || superAdminEmails.contains(user.getEmail()) || superAdminExternalIds.contains(user.getGid()))) {
+                log.warn("Skipping user CSV record: super administrator permission required");
+                restrictedUsers++;
+                continue;
+            }
+            if (!importedEmails.add(user.getEmail())
+                    || (user.getGid() != null && !user.getGid().isBlank() && !importedExternalIds.add(user.getGid()))
+                    || (existing != null && existing.getId() != null && !importedUserIds.add(existing.getId()))) {
+                log.warn("Skipping duplicate user CSV record for {}", user.getEmail());
+                continue;
+            }
+            if (Sw360UserService.syncUser(user, existing, userClient)) {
                 successfulUsers++;
             }
         }
@@ -414,6 +459,10 @@ public class Sw360ImportExportService {
         if (failedUsers > 0) {
             requestSummary.setMessage("Successfully imported " +
                     successfulUsers + " users, " + failedUsers + " failed.");
+            if (restrictedUsers > 0) {
+                requestSummary.setMessage(requestSummary.getMessage() + " " + restrictedUsers
+                        + " require super administrator permission.");
+            }
             if (successfulUsers == 0) {
                 requestSummary.setRequestStatus(FAILURE);
             }
