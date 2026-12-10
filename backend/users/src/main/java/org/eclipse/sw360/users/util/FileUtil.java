@@ -12,16 +12,16 @@ package org.eclipse.sw360.users.util;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.thrift.SW360Exception;
-import org.eclipse.sw360.users.UserHandler;
 
 import java.io.BufferedWriter;
 import java.io.File;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -41,34 +41,45 @@ public class FileUtil {
     }
 
     public static void writeLogToFile(String title, String message, String status, String folder) {
-        BufferedWriter writer = null;
-        FileWriter fileWriter = null;
-        try {
-            String contentLog = LocalDateTime.now().format(format) + " " + title + " " + message + " " + status;
-            String path = folder + LocalDate.now() + EXTENSION;
-            File file = new File(path);
-            if (file.exists()) {
-                fileWriter = new FileWriter(file, true);
-                writer = new BufferedWriter(fileWriter);
-                writer.append(contentLog);
-            } else {
-                File files = new File(path);
-                if (files.getParentFile() != null) file.getParentFile().mkdirs();
-                fileWriter = new FileWriter(files);
-                writer = new BufferedWriter(fileWriter);
-                writer.write(contentLog);
-            }
-            writer.newLine();
-        } catch (IOException e) {
-            log.error("Write log to file failed!", e.getMessage());
-        } finally {
-            try {
-                if (writer != null) writer.close();
-                if (fileWriter != null) fileWriter.close();
-            } catch (IOException e) {
-                log.error("Close file failed!" ,e.getMessage());
-            }
+        if (CommonUtils.isNullEmptyOrWhitespace(folder)) {
+            return;
         }
+        String contentLog = LocalDateTime.now().format(format) + " " + title + " " + message + " " + status;
+        Path logFile = Paths.get(folder).resolve(LocalDate.now() + EXTENSION);
+        try {
+            Path parent = logFile.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
+            try (BufferedWriter writer = Files.newBufferedWriter(
+                    logFile, StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+                writer.write(contentLog);
+                writer.newLine();
+            }
+        } catch (IOException e) {
+            log.error("Write log to file failed: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * Resolves a log file name within {@code logFolderPath}, rejecting empty names,
+     * path separators, and directory traversal segments.
+     */
+    public static Path resolveLogFilePath(String logFolderPath, String fileName) throws SW360Exception {
+        if (CommonUtils.isNullEmptyOrWhitespace(logFolderPath)
+                || CommonUtils.isNullEmptyOrWhitespace(fileName)) {
+            throw new SW360Exception("Invalid log file name");
+        }
+        String trimmedName = fileName.trim();
+        if (trimmedName.contains("/") || trimmedName.contains("\\") || trimmedName.contains("..")) {
+            throw new SW360Exception("Invalid log file name");
+        }
+        Path baseDir = Paths.get(logFolderPath).toAbsolutePath().normalize();
+        Path resolved = baseDir.resolve(trimmedName + EXTENSION).normalize();
+        if (!resolved.startsWith(baseDir) || !resolved.getParent().equals(baseDir)) {
+            throw new SW360Exception("Invalid log file name");
+        }
+        return resolved;
     }
 
     public static File getFileLastModified(String directoryFilePath) {
@@ -93,7 +104,7 @@ public class FileUtil {
         try {
             contentLog = Files.readAllLines(path);
         } catch (IOException e) {
-            log.error("Read file log failed!" ,e.getMessage());
+            log.error("Read file log failed: {}", e.getMessage());
             throw new SW360Exception("Read file log failed!");
         }
         return contentLog;
