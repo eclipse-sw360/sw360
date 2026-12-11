@@ -205,7 +205,9 @@ public class SpdxBOMImporter {
                 requestSummary.setMessage("Failed to import the BOM as type=[" + type + "].");
             }
         } catch (InvalidSPDXAnalysisException | NullPointerException e) {
-            log.error("Can not open file to SpdxDocument " +e);
+            log.error("Can not open file to SpdxDocument " + e);
+        } finally {
+            DatabaseHandlerUtil.deleteTempFile(sourceFile);
         }
         return requestSummary;
     }
