@@ -45,8 +45,8 @@ import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.net.MalformedURLException;
 import java.nio.ByteBuffer;
@@ -353,14 +353,15 @@ public class SpdxDocumentDatabaseHandler {
     }
 
     public boolean isValidSbomFile(ByteBuffer file, String type, String extension) {
+        if (file == null || isNullOrEmpty(type) || isNullOrEmpty(extension)) {
+            return false;
+        }
         final File tempFile;
         try {
-            tempFile = File.createTempFile(UuidUtil.getTimeBasedUuid().toString(), "." + extension);
-            tempFile.deleteOnExit();
-            // Set append to false, overwrite if file existed
-            try (FileOutputStream outputStream = new FileOutputStream(tempFile, false)) {
-                outputStream.write(file.array());
-            }
+            tempFile = DatabaseHandlerUtil.saveAsTempFile(
+                    new ByteArrayInputStream(file.array()),
+                    UuidUtil.getTimeBasedUuid().toString(),
+                    "." + extension);
         } catch (IOException e) {
             log.error("Error creating temporary file: {}", e.getMessage());
             return false;
@@ -419,9 +420,7 @@ public class SpdxDocumentDatabaseHandler {
                 }
             }
         } finally {
-            if (tempFile.exists()) {
-                tempFile.delete();
-            }
+            DatabaseHandlerUtil.deleteTempFile(tempFile);
         }
         return false;
     }
