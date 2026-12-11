@@ -17,7 +17,6 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
-import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -51,6 +50,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.*;
 import java.net.MalformedURLException;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -183,50 +183,50 @@ public class Sw360AttachmentService {
         }
     }
 
-    public void downloadAttachmentBundleWithContext (Object context, Set<Attachment> attachments, User user, HttpServletResponse response) throws TException, IOException {
+    public void downloadAttachmentBundleWithContext(Object context, Set<Attachment> attachments, User user, HttpServletResponse response) throws TException, IOException {
         if (CommonUtils.isNullOrEmptyCollection(attachments)) {
             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
             return;
         }
-        List<File> files = new ArrayList<>();
-        File sourceFile = null;
+        List<Map.Entry<String, File>> bundleEntries = new ArrayList<>();
+        Set<String> usedEntryNames = new HashSet<>();
         try {
             for (Attachment attachment : attachments) {
                 AttachmentContent attachmentContent = getAttachmentContent(attachment.getAttachmentContentId());
+                File sourceFile = null;
+                boolean added = false;
                 try (InputStream inputStream = getStreamToAttachments(Collections.singleton(attachmentContent), user, context)) {
                     String fileType = getFileType(attachmentContent.getFilename());
                     sourceFile = saveAsTempFile(inputStream, attachment.getAttachmentContentId(), fileType);
-                    File file = renameFile(sourceFile, attachment.getFilename());
-                    files.add(file);
+                    // Sanitize and deduplicate filename for ZIP entry to prevent path traversal and duplicate entries
+                    String entryName = deduplicateEntryName(CommonUtils.sanitizeFilename(attachment.getFilename()), usedEntryNames);
+                    bundleEntries.add(Map.entry(entryName, sourceFile));
+                    added = true;
                 } finally {
-                    if (sourceFile != null) {
-                        FileUtils.delete(sourceFile);
+                    if (!added) {
+                        deleteTempFile(sourceFile);
                     }
                 }
             }
             response.setStatus(HttpServletResponse.SC_OK);
             response.addHeader("Content-Disposition", "attachment; filename=\"AttachmentBundle.zip\"");
             try (ZipOutputStream zipOutputStream = new ZipOutputStream(response.getOutputStream())) {
-                for (File file : files) {
-                    // Sanitize filename for ZIP entry to prevent path traversal
-                    String sanitizedName = CommonUtils.sanitizeFilename(file.getName());
-                    zipOutputStream.putNextEntry(new ZipEntry(sanitizedName));
+                for (Map.Entry<String, File> bundleEntry : bundleEntries) {
+                    File file = bundleEntry.getValue();
+                    zipOutputStream.putNextEntry(new ZipEntry(bundleEntry.getKey()));
                     try (FileInputStream fileInputStream = new FileInputStream(file)) {
                         IOUtils.copy(fileInputStream, zipOutputStream);
                     } finally {
                         zipOutputStream.closeEntry();
-                        FileUtils.deleteQuietly(file);
+                        deleteTempFile(file);
                     }
                 }
             }
         } finally {
-            for (File file : files) {
-                if (file.exists()) {
-                    FileUtils.deleteQuietly(file);
-                }
+            for (Map.Entry<String, File> bundleEntry : bundleEntries) {
+                deleteTempFile(bundleEntry.getValue());
             }
         }
-
     }
 
     public <T> InputStream getStreamToAttachments(Set<AttachmentContent> attachments, User sw360User, T context) throws IOException, TException {
@@ -407,13 +407,29 @@ public class Sw360AttachmentService {
     }
 
     public File saveAsTempFile(InputStream inputStream, String prefix, String suffix) throws IOException {
-        final File tempFile = File.createTempFile(prefix, suffix);
-        tempFile.deleteOnExit();
+        String safePrefix = (prefix != null && prefix.length() >= 3)
+                ? prefix
+                : "att_" + CommonUtils.nullToEmptyString(prefix);
+        final File tempFile = File.createTempFile(safePrefix, suffix);
         // Set append to false, overwrite if file existed
         try (FileOutputStream outputStream = new FileOutputStream(tempFile, false)) {
             IOUtils.copy(inputStream, outputStream);
+        } catch (IOException | RuntimeException e) {
+            deleteTempFile(tempFile);
+            throw e;
         }
         return tempFile;
+    }
+
+    private static void deleteTempFile(File file) {
+        if (file == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(file.toPath());
+        } catch (IOException e) {
+            log.warn("Failed to delete temporary file: {}", file.getAbsolutePath(), e);
+        }
     }
 
     private String getFileType(String fileName) {
@@ -424,15 +440,19 @@ public class Sw360AttachmentService {
         return fileName.substring(fileName.lastIndexOf(".") + 1).toLowerCase();
     }
 
-    private File renameFile(File sourceFile, String filename) throws IOException {
-        // Sanitize filename to prevent path traversal
-        String sanitizedFilename = CommonUtils.sanitizeFilename(filename);
-        String pathFile = sourceFile.getPath().substring(0,
-                sourceFile.getPath().lastIndexOf(File.separator));
-        String newName = pathFile + File.separator + sanitizedFilename;
-        File file = new File(newName);
-        FileUtils.copyFile(sourceFile, file);
-        return file;
+    private static String deduplicateEntryName(String sanitizedFilename, Set<String> usedNames) {
+        if (usedNames.add(sanitizedFilename)) {
+            return sanitizedFilename;
+        }
+        int dotIndex = sanitizedFilename.lastIndexOf('.');
+        String baseName = (dotIndex > 0) ? sanitizedFilename.substring(0, dotIndex) : sanitizedFilename;
+        String extension = (dotIndex > 0) ? sanitizedFilename.substring(dotIndex) : "";
+        int counter = 1;
+        String candidate;
+        do {
+            candidate = baseName + " (" + counter++ + ")" + extension;
+        } while (!usedNames.add(candidate));
+        return candidate;
     }
 
     private Set<Attachment> getAttachmentsWithUsages(User user, Set<Attachment> attachments, Source owner) throws TTransportException {
