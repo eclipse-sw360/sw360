@@ -17,9 +17,13 @@ import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -42,30 +46,58 @@ public class Heuristic {
         this.maxDepth = maxDepth;
     }
 
-    protected Stream<CveSearchData> runForNeedleWithMeta(SearchLevels.NeedleWithMeta needleWithMeta){
+    private record NeedleSearchResult(List<CveSearchData> results, boolean complete) {
+    }
+
+    public record SearchResult(List<CveSearchData> results, Set<String> completedNeedles, boolean complete) {
+    }
+
+    private NeedleSearchResult runForNeedleWithMeta(SearchLevels.NeedleWithMeta needleWithMeta) {
         try {
-            return cveSearchApi.cvefor(needleWithMeta.needle)
-                    .stream()
+            List<CveSearchData> results = cveSearchApi.cvefor(needleWithMeta.needle).stream()
                     .map(cveSearchData -> cveSearchData
                             .setUsedNeedle(needleWithMeta.needle)
-                            .setMatchedBy(needleWithMeta.description));
+                            .setMatchedBy(needleWithMeta.description))
+                    .collect(Collectors.toList());
+            return new NeedleSearchResult(results, true);
+        } catch (FileNotFoundException e) {
+            log.debug("No CVEs found for search needle {}", needleWithMeta.needle);
+            return new NeedleSearchResult(List.of(), true);
         } catch (IOException e) {
-            log.error("IOException in searchlevel" +
-                    "\n\twith description=" + needleWithMeta.description +
-                    "\n\twith needle=" + needleWithMeta.needle +
-                    "\n\twith exception message=" + e.getMessage(), e);
-            return Stream.empty();
+            log.error("IOException in search level for needle {}", needleWithMeta.needle, e);
+            return new NeedleSearchResult(List.of(), false);
         }
     }
 
+    public SearchResult runWithStatus(Release release) throws IOException {
+        boolean complete = true;
+        Set<String> completedNeedles = new HashSet<>();
+        try (Stream<List<SearchLevels.NeedleWithMeta>> levels = searchLevels.apply(release)
+                .limit(maxDepth == 0 ? Integer.MAX_VALUE : maxDepth)) {
+            Iterator<List<SearchLevels.NeedleWithMeta>> levelIterator = levels.iterator();
+            while (levelIterator.hasNext()) {
+                List<CveSearchData> levelResults = new ArrayList<>();
+                for (SearchLevels.NeedleWithMeta needle : levelIterator.next()) {
+                    NeedleSearchResult needleResult = runForNeedleWithMeta(needle);
+                    levelResults.addAll(needleResult.results());
+                    if (needleResult.complete()) {
+                        completedNeedles.add(needle.needle);
+                    } else {
+                        complete = false;
+                    }
+                }
+                if (!levelResults.isEmpty()) {
+                    return new SearchResult(levelResults, completedNeedles, complete);
+                }
+            }
+        } catch (SearchLevels.UncheckedIOException e) {
+            log.error("IOException while preparing CVE search levels for release {}", release.getId(), e);
+            return new SearchResult(List.of(), completedNeedles, false);
+        }
+        return new SearchResult(List.of(), completedNeedles, complete);
+    }
+
     public List<CveSearchData> run(Release release) throws IOException {
-        return searchLevels.apply(release)
-                .limit(maxDepth == 0 ? Integer.MAX_VALUE : maxDepth)
-                .map(evaluatedSearchLevel -> evaluatedSearchLevel.stream()
-                        .flatMap(this::runForNeedleWithMeta))
-                .map(stream -> stream.collect(Collectors.toList()))
-                .filter(list -> list.size() > 0)
-                .findFirst()
-                .orElse(new ArrayList<>());
+        return runWithStatus(release).results();
     }
 }
