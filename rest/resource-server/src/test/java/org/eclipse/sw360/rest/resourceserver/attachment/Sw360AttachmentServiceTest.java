@@ -16,6 +16,7 @@ import org.apache.thrift.transport.TTransportException;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.thrift.Source;
 import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
+import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentContent;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentService;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentUsage;
 import org.eclipse.sw360.datahandler.thrift.attachments.CheckStatus;
@@ -30,19 +31,38 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.mock.web.MockHttpServletResponse;
 
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -323,5 +343,106 @@ public class Sw360AttachmentServiceTest {
         assertThat(incoming.getCheckedBy()).isEqualTo(USER_B_EMAIL);
         assertThat(incoming.getCheckedTeam()).isEqualTo(USER_B_DEPT);
         assertThat(incoming.getCheckedOn()).isEqualTo(SW360Utils.getCreatedOn());
+    }
+
+    @Test
+    public void testSaveAsTempFile_deletesTempFileOnCopyFailure() throws IOException {
+        String prefix = "sw360-att-err-" + UUID.randomUUID() + "-";
+        InputStream failingStream = new InputStream() {
+            private int count;
+
+            @Override
+            public int read() throws IOException {
+                if (count++ < 4) {
+                    return 'x';
+                }
+                throw new IOException("Simulated read error");
+            }
+        };
+
+        assertThatThrownBy(() -> attachmentService.saveAsTempFile(failingStream, prefix, "txt"))
+                .isInstanceOf(IOException.class)
+                .hasMessage("Simulated read error");
+        assertNoTempFilesWithPrefix(prefix);
+    }
+
+    @Test
+    public void testDownloadAttachmentBundleWithContext_preservesRealExceptionAndCleansTempFiles() throws Exception {
+        String prefix1 = "sw360-bundle-1-" + UUID.randomUUID();
+        String prefix2 = "sw360-bundle-2-" + UUID.randomUUID();
+        Attachment att1 = new Attachment(prefix1, "first.txt");
+        Attachment att2 = new Attachment(prefix2, "second.txt");
+        AttachmentContent ac1 = new AttachmentContent().setId(prefix1).setFilename("first.txt");
+        AttachmentContent ac2 = new AttachmentContent().setId(prefix2).setFilename("second.txt");
+
+        doReturn(ac1).when(attachmentService).getAttachmentContent(prefix1);
+        doReturn(ac2).when(attachmentService).getAttachmentContent(prefix2);
+        doReturn(new ByteArrayInputStream("content-1".getBytes(StandardCharsets.UTF_8)))
+                .when(attachmentService).getStreamToAttachments(eq(Collections.singleton(ac1)), any(), any());
+        doThrow(new TException("Backend stream failure"))
+                .when(attachmentService).getStreamToAttachments(eq(Collections.singleton(ac2)), any(), any());
+
+        Set<Attachment> orderedAttachments = new LinkedHashSet<>(Arrays.asList(att1, att2));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertThatThrownBy(() -> attachmentService.downloadAttachmentBundleWithContext(new Object(), orderedAttachments, userB(), response))
+                .isInstanceOf(TException.class)
+                .hasMessage("Backend stream failure");
+
+        assertNoTempFilesWithPrefix(prefix1);
+        assertNoTempFilesWithPrefix(prefix2);
+    }
+
+    @Test
+    public void testDownloadAttachmentBundleWithContext_deduplicatesFilenamesAndCleansTempFiles() throws Exception {
+        String prefix1 = "sw360-dup-1-" + UUID.randomUUID();
+        String prefix2 = "sw360-dup-2-" + UUID.randomUUID();
+        Attachment att1 = new Attachment(prefix1, "README.txt");
+        Attachment att2 = new Attachment(prefix2, "README.txt");
+        AttachmentContent ac1 = new AttachmentContent().setId(prefix1).setFilename("README.txt");
+        AttachmentContent ac2 = new AttachmentContent().setId(prefix2).setFilename("README.txt");
+
+        doReturn(ac1).when(attachmentService).getAttachmentContent(prefix1);
+        doReturn(ac2).when(attachmentService).getAttachmentContent(prefix2);
+        doReturn(new ByteArrayInputStream("first-body".getBytes(StandardCharsets.UTF_8)))
+                .when(attachmentService).getStreamToAttachments(eq(Collections.singleton(ac1)), any(), any());
+        doReturn(new ByteArrayInputStream("second-body".getBytes(StandardCharsets.UTF_8)))
+                .when(attachmentService).getStreamToAttachments(eq(Collections.singleton(ac2)), any(), any());
+
+        Set<Attachment> orderedAttachments = new LinkedHashSet<>(Arrays.asList(att1, att2));
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        attachmentService.downloadAttachmentBundleWithContext(new Object(), orderedAttachments, userB(), response);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        Map<String, String> zipped = new HashMap<>();
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                zipped.put(entry.getName(), new String(zis.readAllBytes(), StandardCharsets.UTF_8));
+                zis.closeEntry();
+            }
+        }
+        assertThat(zipped).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "README.txt", "first-body",
+                "README (1).txt", "second-body"
+        ));
+        assertNoTempFilesWithPrefix(prefix1);
+        assertNoTempFilesWithPrefix(prefix2);
+    }
+
+    @Test
+    public void testDownloadAttachmentBundleWithContext_emptySetReturnsNoContent() throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        attachmentService.downloadAttachmentBundleWithContext(new Object(), Collections.emptySet(), userB(), response);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
+    }
+
+    private static void assertNoTempFilesWithPrefix(String prefix) throws IOException {
+        Path tmpDir = Path.of(System.getProperty("java.io.tmpdir"));
+        try (Stream<Path> entries = Files.list(tmpDir)) {
+            List<Path> remaining = entries.filter(p -> p.getFileName().toString().startsWith(prefix)).toList();
+            assertThat(remaining).isEmpty();
+        }
     }
 }
