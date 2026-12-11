@@ -34,13 +34,17 @@ public class CveSearchWrapper {
         this.cveSearchApi = cveSearchApi;
     }
 
-    public Optional<List<CveSearchData>> searchForRelease(Release release) {
+    public Optional<Heuristic.SearchResult> searchForReleaseWithStatus(Release release) {
         try {
-            return Optional.of(heuristic.run(release));
+            return Optional.of(heuristic.runWithStatus(release));
         } catch (IOException e) {
-            log.error("Was not able to search for release with name=" + release.getName() + " and id=" + release.getId(), e);
+            log.error("Was not able to search for release with name={} and id={}", release.getName(), release.getId(), e);
+            return Optional.empty();
         }
-        return Optional.empty();
+    }
+
+    public Optional<List<CveSearchData>> searchForRelease(Release release) {
+        return searchForReleaseWithStatus(release).map(Heuristic.SearchResult::results);
     }
     public List<CveSearchData> search(String vendor,String product) throws IOException {
         return cveSearchApi.search(vendor, product);
