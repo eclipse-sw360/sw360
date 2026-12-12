@@ -38,6 +38,7 @@ import java.lang.reflect.Array;
 import java.net.MalformedURLException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URL;
 import java.util.*;
 import java.util.Optional;
 import java.util.regex.Pattern;
@@ -447,12 +448,18 @@ public class CommonUtils {
         }
     }
 
+    private static final Set<String> ALLOWED_REMOTE_URL_SCHEMES = Set.of("http", "https", "ftp");
+
     public static boolean isValidUrl(String url) {
         if (isNullOrEmpty(url)) {
             return false;
         }
         try {
-            return !isNullOrEmpty(new URI(url).toURL().getHost());
+            URL parsedUrl = new URI(url).toURL();
+            String protocol = parsedUrl.getProtocol();
+            return protocol != null
+                    && ALLOWED_REMOTE_URL_SCHEMES.contains(protocol.toLowerCase(Locale.ROOT))
+                    && !isNullOrEmpty(parsedUrl.getHost());
         } catch (MalformedURLException | URISyntaxException | IllegalArgumentException e) {
             return false;
         }
