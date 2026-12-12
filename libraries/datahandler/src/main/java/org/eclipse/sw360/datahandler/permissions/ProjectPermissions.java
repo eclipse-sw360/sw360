@@ -57,6 +57,7 @@ public class ProjectPermissions extends DocumentPermissions<Project> {
                 .addAll(toSingletonSet(document.getCreatedBy()))
                 .addAll(toSingletonSet(document.getProjectResponsible()))
                 .addAll(nullToEmptySet(document.getModerators()))
+                .addAll(nullToEmptySet(document.getProjectOwner()))
                 .build();
         contributors = new ImmutableSet.Builder<String>()
                 .addAll(moderators)
