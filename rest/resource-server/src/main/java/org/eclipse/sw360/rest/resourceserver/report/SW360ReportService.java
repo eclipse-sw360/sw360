@@ -17,10 +17,7 @@ import static org.eclipse.sw360.rest.resourceserver.Sw360ResourceServer.REPORT_F
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.nio.channels.FileChannel;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.net.URI;
 import java.net.URL;
@@ -171,7 +168,11 @@ public class SW360ReportService {
         if (projectId != null && !validateProject(projectId, user)) {
             throw new SW360Exception("No project record found for the project Id : " + projectId);
         }
-        Runnable asyncRunnable = () -> wrapTException(() -> {
+        // Failures in this background thread cannot reach the caller (the HTTP request has already returned),
+        // so they must be logged here; otherwise they only end up on stderr and the user never gets the mail.
+        Runnable asyncRunnable = () -> {
+            final long startTime = System.currentTimeMillis();
+            log.info("Generating license info report for project {} requested by {}", projectId, user.getEmail());
             try {
                 ByteBuffer buff = getLicenseInfoBuffer(user, projectId, reportBean);
                 String licenseInfoPath = writeToTempFile(buff, user);
@@ -190,13 +191,14 @@ public class SW360ReportService {
                 if (!CommonUtils.isNullEmptyOrWhitespace(licenseInfoPath)) {
                     sendExportSpreadsheetSuccessMail(emailURL.toString(), user.getEmail());
                 }
-            } catch (ResourceNotFoundException | AccessDeniedException exp) {
-                throw exp;
-            } catch (Exception exp) {
-                throw new TException(exp.getMessage());
+                log.info("License info report for project {} generated in {} ms, download mail sent to {}",
+                        projectId, System.currentTimeMillis() - startTime, user.getEmail());
+            } catch (Throwable exp) {
+                log.error("Failed to generate license info report for project {} requested by {} after {} ms",
+                        projectId, user.getEmail(), System.currentTimeMillis() - startTime, exp);
             }
-        });
-        Thread asyncThread = new Thread(asyncRunnable);
+        };
+        Thread asyncThread = new Thread(asyncRunnable, "license-info-report-" + projectId);
         asyncThread.start();
     }
 
@@ -204,7 +206,6 @@ public class SW360ReportService {
         try {
             return licenseInfoExporter.downloadReport(token);
         } catch (Exception e) {
-            log.error("Failed to read license info report for token {}", token, e);
             throw new TException("Failed to read license info report: " + e.getMessage(), e);
         }
     }
@@ -448,20 +449,15 @@ public class SW360ReportService {
 
     public InputStream downloadSourceCodeBundle(String projectId, User sw360User, boolean withSubProject)
             throws IOException, TException {
-        try {
-            if (projectId == null || !validateProject(projectId, sw360User)) {
-                throw new TException("No project record found for the project Id : " + projectId);
-            }
-            Project project = projectclient.getProjectById(projectId, sw360User);
-            List<AttachmentContent> attachments = new ArrayList<>();
-            for (String id : getAttachmentIdFromAttachmentUsages(project, sw360User, withSubProject)) {
-                attachments.add(attachmentClient.getAttachmentContent(id));
-            }
-            return serveAttachmentBundle(attachments, project, sw360User);
-        } catch (Exception e) {
-            log.error("Failed to generate source code bundle for project {} withSubProject={}", projectId, withSubProject, e);
-            throw e;
+        if (projectId == null || !validateProject(projectId, sw360User)) {
+            throw new TException("No project record found for the project Id : " + projectId);
         }
+        Project project = projectclient.getProjectById(projectId, sw360User);
+        List<AttachmentContent> attachments = new ArrayList<>();
+        for (String id : getAttachmentIdFromAttachmentUsages(project, sw360User, withSubProject)) {
+            attachments.add(attachmentClient.getAttachmentContent(id));
+        }
+        return serveAttachmentBundle(attachments, project, sw360User);
     }
 
     public String getSourceCodeBundleName(String projectId, User sw360User) throws TException {
@@ -471,7 +467,7 @@ public class SW360ReportService {
     }
 
     private InputStream serveAttachmentBundle(List<AttachmentContent> attachments,
-                                             Project project, User sw360User) throws IOException, TException {
+                                              Project project, User sw360User) throws IOException, TException {
         final Duration timeout = Duration.durationOf(30, TimeUnit.SECONDS);
         final AttachmentStreamConnector attachmentStreamConnector = new AttachmentStreamConnector(timeout);
         return getAttachmentBundleStream(attachmentStreamConnector, attachments, project, sw360User);
@@ -480,15 +476,12 @@ public class SW360ReportService {
     private InputStream getAttachmentBundleStream(AttachmentStreamConnector attachmentStreamConnector,
             List<AttachmentContent> attachments, Project project, User sw360User)
             throws TException, IOException {
-        InputStream stream = null;
         Optional<Object> context = getContextFromRequest(project);
-        if (context.isPresent()) {
-            stream = getStreamToServeAFile(attachmentStreamConnector, attachments, sw360User, context);
+        if (context.isEmpty()) {
+            throw new TException("No project context available to build the source code bundle");
         }
-        if (stream == null) {
-            throw new TException("Unable to create source bundle stream for project " + project.getId());
-        }
-        return stream;
+        // Returned as a stream (not a byte array) so bundles larger than 2 GB can be served.
+        return getStreamToServeAFile(attachmentStreamConnector, attachments, sw360User, context);
     }
 
     private Optional<Object> getContextFromRequest(Project project) {
@@ -500,18 +493,14 @@ public class SW360ReportService {
         final Set<Project> projects = new HashSet<>(List.of(sw360Project));
         if (withSubProject) {
             final Collection<ProjectLink> linkedProjects = SW360Utils.getLinkedProjectsAsFlatList(sw360Project, true, log, sw360User);
-            projects.addAll(linkedProjects.stream()
-                    .map(link -> wrapTException(() -> projectService.getProjectForUserById(link.getId(), sw360User)))
-                    .toList());
+            projects.addAll(linkedProjects.stream().map(link -> wrapTException(() -> projectService.getProjectForUserById(link.getId(), sw360User))).toList());
         }
         for (Project project : projects) {
             try {
                 List<AttachmentUsage> attachmentSourceUsages = attachmentClient.getUsedAttachments(Source.projectId(project.getId()),
                         UsageData.sourcePackage(new SourcePackageUsage()));
-                List<String> currentProjAttachments = attachmentSourceUsages.stream()
-                        .map(AttachmentUsage::getAttachmentContentId)
-                        .toList();
-                if (!currentProjAttachments.isEmpty()) {
+                List<String> currentProjAttachments = attachmentSourceUsages.stream().map(AttachmentUsage::getAttachmentContentId).toList();
+                if (! currentProjAttachments.isEmpty()) {
                     attachmentIds.addAll(currentProjAttachments);
                     continue;
                 }
@@ -529,12 +518,11 @@ public class SW360ReportService {
                         }
                     });
                 } catch (TException ignored) {
-                    // ignored while collecting source attachments for a project release set
                 }
             } catch (TException ignored) {
-                // ignored while collecting source attachments for a project
             }
         }
+
         return attachmentIds.stream().toList();
     }
 

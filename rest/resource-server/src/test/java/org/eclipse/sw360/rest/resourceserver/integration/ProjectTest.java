@@ -60,6 +60,9 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
+import org.mockito.ArgumentCaptor;
+import org.springframework.data.rest.webmvc.ResourceNotFoundException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -601,6 +604,99 @@ public class ProjectTest extends TestIntegrationBase {
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
     }
 
+    private ResponseEntity<String> unlinkSubProjects(List<String> subProjectIds, String query) throws IOException {
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        return new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/projects/" + project1.getId() + "/unlink/projects" + query,
+                HttpMethod.PATCH,
+                new HttpEntity<>(subProjectIds, headers),
+                String.class);
+    }
+
+    private void linkSubProjectsToProject1(String... subProjectIds) throws TException {
+        Map<String, ProjectProjectRelationship> linkedProjects = new HashMap<>();
+        for (String subProjectId : subProjectIds) {
+            linkedProjects.put(subProjectId, new ProjectProjectRelationship(ProjectRelationship.CONTAINED));
+        }
+        project1.setLinkedProjects(linkedProjects);
+        given(this.projectServiceMock.getProjectForUserById(eq(project1.getId()), any())).willReturn(project1);
+        given(this.projectServiceMock.updateProject(any(), any())).willReturn(RequestStatus.SUCCESS);
+        clearInvocations(projectServiceMock);
+    }
+
+    @Test
+    public void should_unlink_only_requested_sub_projects() throws IOException, TException {
+        linkSubProjectsToProject1("sub1", "sub2", "sub3");
+
+        ResponseEntity<String> response = unlinkSubProjects(Arrays.asList("sub1", "sub2", "unknown"), "");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        JsonNode body = new ObjectMapper().readTree(response.getBody());
+        assertEquals("[\"sub1\",\"sub2\"]", body.get("unlinkedProjectIds").toString());
+        assertEquals("[\"unknown\"]", body.get("notLinkedProjectIds").toString());
+
+        ArgumentCaptor<Project> updated = ArgumentCaptor.forClass(Project.class);
+        verify(projectServiceMock).updateProject(updated.capture(), any());
+        assertEquals(Set.of("sub3"), updated.getValue().getLinkedProjects().keySet());
+        verify(projectServiceMock, never()).deleteProject(any(), any());
+    }
+
+    @Test
+    public void should_not_update_project_when_sub_projects_already_unlinked() throws IOException, TException {
+        linkSubProjectsToProject1("sub3");
+
+        ResponseEntity<String> response = unlinkSubProjects(Arrays.asList("sub1"), "");
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        JsonNode body = new ObjectMapper().readTree(response.getBody());
+        assertEquals("[]", body.get("unlinkedProjectIds").toString());
+        assertEquals("[\"sub1\"]", body.get("notLinkedProjectIds").toString());
+        verify(projectServiceMock, never()).updateProject(any(), any());
+    }
+
+    @Test
+    public void should_reject_unlink_sub_projects_with_empty_body() throws IOException, TException {
+        linkSubProjectsToProject1("sub1");
+
+        ResponseEntity<String> response = unlinkSubProjects(Collections.emptyList(), "");
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        verify(projectServiceMock, never()).updateProject(any(), any());
+    }
+
+    @Test
+    public void should_return_not_found_when_unlinking_from_unknown_parent_project() throws IOException, TException {
+        linkSubProjectsToProject1("sub1");
+        given(this.projectServiceMock.getProjectForUserById(eq(project1.getId()), any()))
+                .willThrow(new ResourceNotFoundException("Requested Project Not Found"));
+
+        ResponseEntity<String> response = unlinkSubProjects(Arrays.asList("sub1"), "");
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        verify(projectServiceMock, never()).updateProject(any(), any());
+    }
+
+    @Test
+    public void should_return_forbidden_when_unlinking_sub_projects_is_denied() throws IOException, TException {
+        linkSubProjectsToProject1("sub1");
+        given(this.projectServiceMock.updateProject(any(), any()))
+                .willThrow(new AccessDeniedException("Project is closed"));
+
+        ResponseEntity<String> response = unlinkSubProjects(Arrays.asList("sub1"), "");
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
+    public void should_return_accepted_when_unlinking_sub_projects_needs_moderation() throws IOException, TException {
+        linkSubProjectsToProject1("sub1");
+        given(this.projectServiceMock.updateProject(any(), any())).willReturn(RequestStatus.SENT_TO_MODERATOR);
+
+        ResponseEntity<String> response = unlinkSubProjects(Arrays.asList("sub1"), "?comment=cleanup");
+
+        assertEquals(HttpStatus.ACCEPTED, response.getStatusCode());
+    }
 
     @Test
     public void should_update_project_release_relationship() throws IOException, TException {

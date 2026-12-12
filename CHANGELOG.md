@@ -6,6 +6,97 @@ the first project location:
 
 https://github.com/eclipse-sw360/sw360/releases
 
+## sw360-20.2.0
+This is the next minor release 20.2.0 of SW360. It includes numerous features, 
+corrections, and improvements over the previous release 
+[20.2.0-rc-1](https://github.com/eclipse-sw360/sw360/releases/tag/sw360-20.2.0-rc-1)
+
+Highlight of the changes includes:
+
+* **Nouveau Search & Filtering:** Migrated search across the application to a
+  shared Nouveau infrastructure, making it consistent and developer friendly,
+  improved sorting, pagination, and literal tag matching.
+* **REST API & Integrations:** Added project attachment-usage replacement,
+  ADS information, and release FOSSology status. Updated Java client adapters
+  and models, made maximum page size configurable, and improved HTTP error
+  mapping.
+* **Exports, License Disclosures & SBOM:** Added CSV, JSON, and XML component
+  reports and Excel obligation exports, unified spreadsheet export paths. Fixed
+  CycloneDX exports, SPDX imports, and package-url handling.
+* **Security & Access Control:** Applied visibility checks within Lucene
+  queries, improved security-user access, hardened attachment filesystem paths,
+  and added S/MIME signing for outgoing emails.
+* **Workflow Reliability & Performance:** Improved closed-project edit
+  controls, FOSSology completion handling, and periodic full vulnerability
+  syncs. Optimized project tabs count,  ECC and license clearing endpoints.
+* **Upgrade Compatibility:** `5f1bac360` (`feat(projects): add strict closed
+  project check`) explicitly identifies a breaking HTTP behavior change:
+  rejected closed-project updates return `403` instead of `500`. Review
+  client error handling and the `projects.closed.update.strict` setting
+  before upgrading.
+* **Database Requirement:** CouchDB 3.5.3 or later must be installed before
+  upgrading to this release to support the Nouveau search infrastructure.
+* **Unlink subprojects from parent project:** Adds PATCH `/projects/{id}/unlink/projects` to 
+  unlink one or more sub projects from a parent project. Only the relationship is removed; 
+  the projects and their data are not touched.
+* **Version sorting for releases:** Adds version sorting for releases in the release search API. 
+  The sorting is based on semantic versioning and can be used to sort releases in ascending or 
+  descending order.
+* **Honor group-scoped clearing admin:** Allow a `CLEARING_ADMIN` whose primary or secondary 
+  department matches a project's Business Unit to modify that project directly, without 
+  project-level membership or a Moderation Request.
+
+### Credits
+
+The following GitHub users have contributed to the source code since the last
+release (in alphabetical order):
+
+```
+> Akshit Joshi <akshit.joshi@siemens-healthineers.com>
+> Amrit Kumar Verma <amrit.verma@siemens.com>
+> Bibhuti Bhusan Dash <bibhuti230185@gmail.com>
+> dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>
+> Farooq Fateh Aftab <farooq-fateh.aftab@siemens.com>
+> Gaurav Mishra <mishra.gaurav@siemens.com>
+> rudra-superrr <prabhuchopra@gmail.com>
+> saad-mohammed1 <mohammed.saad@siemens-healthineers.com>
+> Shivani Reddy <shivanireddy783@gmail.com>
+> Vishakha7-Kumari <singhdaisy669@gmail.com>
+```
+
+Please note that also many other persons usually contribute to the project with
+reviews, testing, documentations, conversations or presentations.
+
+### Features
+* `654b9f9d2` feat(Project): Add rest api to unlink subprojects from parent project directly
+* `f47892c85` feat(Component): implement version sorting for release
+* `db6e836d1` feat(Packages): Add Bower package manager support
+
+### Corrections
+* `01560006b` fix(report): licenseInfo report
+* `f27283788` Revert "fix(report): Report download for projects with large release and license"
+* `8db02f661` fix(ci): exempt Dependabot from PR quality gate
+* `acdf6fc1e` fix(report): Report download for projects with large release and license
+* `faf35b28b` fix(projects): honor group-scoped clearing admin
+* `0585a476c` fix(obligation): reopen affected obl new releases
+* `b99e8afe4` fix(sbom): harden sbom export failure error handling
+* `6d03545ed` fix(sbom): fix the failing ci tests
+* `a72fa816e` fix(sbom): return meaningful error message when sbom export fails
+
+### Infrastructure
+* `6f6f9191d` chore(release): changelog for release v20.2.0-rc-2
+* `ced90a792` chore(deps): bump spring-boot.version from 4.1.1 to 4.1.2
+* `449790009` chore(deps): bump keycloak.version from 26.7.4 to 26.8.1
+* `e5eba5fe4` chore(deps): bump github/codeql-action/init from 4.39.1 to 4.39.2
+* `185f9eb03` chore(deps): bump github/codeql-action/upload-sarif
+* `a512ad92e` chore(deps): bump actions/github-script from 7.0.1 to 9.0.0
+* `a40ea3b0b` chore(deps): bump mockito.version from 5.23.0 to 5.24.0
+* `a84b55e2d` chore(deps): bump github/codeql-action/analyze from 4.39.1 to 4.39.2
+* `d4aebbfb8` chore(deps): bump step-security/harden-runner from 2.21.1 to 2.22.3
+* `00de8461c` chore(deps): bump keycloak/keycloak from 26.8.1 to 26.8.2
+* `cbe76b2d0` chore(deps): bump org.apache.maven.plugins:maven-failsafe-plugin
+* `7bb4a4e4f` chore(ci): add PR quality gate and improve PR template
+
 ## sw360-20.2.0-rc-1
 This is the first release candidate for SW360 in the line of the next minor
 release version 20.2.0 of SW360. The candidate includes numerous features,

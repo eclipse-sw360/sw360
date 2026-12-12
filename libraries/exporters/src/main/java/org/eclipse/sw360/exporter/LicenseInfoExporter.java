@@ -13,11 +13,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.channels.FileChannel;
-import java.nio.file.StandardOpenOption;
+import java.io.InputStream;
 
 import static org.eclipse.sw360.exporter.ExcelExporter.TMP_EXPORTEDFILES;
 
@@ -31,14 +30,15 @@ public class LicenseInfoExporter {
     private static final Logger log = LogManager.getLogger(LicenseInfoExporter.class);
 
     /**
-     * Reads the license-info report identified by {@code token} and returns its content.
+     * Opens the license-info report identified by {@code token} for streaming. The caller must close
+     * the returned stream. Streaming avoids loading the whole report into a byte array (2 GB limit).
      *
      * @param token the relative path from email.
-     * @return the file content as a {@link ByteBuffer}
+     * @return an {@link InputStream} over the file content
      * @throws FileNotFoundException if the file does not exist or the token is invalid
      * @throws IOException           on any other file-system error
      */
-    public java.io.InputStream downloadReport(String token) throws IOException {
+    public InputStream downloadReport(String token) throws IOException {
         File file = new File(TMP_EXPORTEDFILES + token);
         String canonicalPath = file.getCanonicalPath();
         String allowedDir = new File(TMP_EXPORTEDFILES).getCanonicalPath();
@@ -49,6 +49,6 @@ public class LicenseInfoExporter {
         if (!file.exists() || !file.isFile()) {
             throw new FileNotFoundException("License info report file not found for token: " + token);
         }
-        return java.nio.file.Files.newInputStream(file.toPath(), StandardOpenOption.READ);
+        return new FileInputStream(file);
     }
 }
