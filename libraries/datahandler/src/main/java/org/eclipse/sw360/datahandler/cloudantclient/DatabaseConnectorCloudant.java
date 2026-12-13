@@ -52,6 +52,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import static org.eclipse.sw360.datahandler.common.DatabaseSettings.LUCENE_SEARCH_LIMIT;
@@ -149,19 +150,26 @@ public class DatabaseConnectorCloudant {
                     .document(doc)
                     .build();
 
-            try {
-                resp = this.instance.getClient().putDocument(putDocumentOption).execute().getResult();
-            } catch (ConflictException | TooManyRequestsException e) {
-                // Retry one more time with a backoff 100 ms sleep. Then rethrow the exception
-                try {
-                    Thread.sleep(Duration.ofMillis(100));
-                    resp = this.instance.getClient().putDocument(putDocumentOption).execute().getResult();
-                } catch (InterruptedException ex) {
-                    throw e;
-                }
-            }
+            resp = executeWithBackoffRetry(
+                    () -> this.instance.getClient().putDocument(putDocumentOption).execute().getResult(),
+                    () -> this.instance.getClient().putDocument(putDocumentOption).execute().getResult());
         }
         return resp;
+    }
+
+    static <R> R executeWithBackoffRetry(Supplier<R> primaryCall, Supplier<R> retryCall) {
+        try {
+            return primaryCall.get();
+        } catch (ConflictException | TooManyRequestsException e) {
+            // Retry one more time with a backoff 100 ms sleep. Then rethrow the exception
+            try {
+                Thread.sleep(Duration.ofMillis(100));
+                return retryCall.get();
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw e;
+            }
+        }
     }
 
     public DatabaseInstanceCloudant getInstance() {
@@ -267,18 +275,9 @@ public class DatabaseConnectorCloudant {
                     .includeDocs(true)
                     .build();
 
-            ViewResult response;
-            try {
-                response = this.instance.getClient().postView(viewOptions).execute().getResult();
-            } catch (ConflictException | TooManyRequestsException e) {
-                // Retry one more time with a backoff 100 ms sleep. Then rethrow the exception
-                try {
-                    Thread.sleep(Duration.ofMillis(100));
-                    response = this.instance.getClient().postView(viewOptions).execute().getResult();
-                } catch (InterruptedException ex) {
-                    throw e;
-                }
-            }
+            ViewResult response = executeWithBackoffRetry(
+                    () -> this.instance.getClient().postView(viewOptions).execute().getResult(),
+                    () -> this.instance.getClient().postView(viewOptions).execute().getResult());
             List<ViewResultRow> rows = response.getRows();
 
             list = rows.stream().map(r -> this.getPojoFromDocument(r.getDoc(), type)).collect(Collectors.toList());
@@ -616,18 +615,9 @@ public class DatabaseConnectorCloudant {
                     .document(document)
                     .build();
 
-            DocumentResult createResp;
-            try {
-                createResp = this.instance.getClient().postDocument(postDocOption).execute().getResult();
-            } catch (ConflictException | TooManyRequestsException e) {
-                // Retry one more time with a backoff 100 ms sleep. Then rethrow the exception
-                try {
-                    Thread.sleep(Duration.ofMillis(100));
-                    createResp = this.instance.getClient().postDocument(postDocOption).execute().getResult();
-                } catch (InterruptedException ex) {
-                    throw e;
-                }
-            }
+            DocumentResult createResp = executeWithBackoffRetry(
+                    () -> this.instance.getClient().postDocument(postDocOption).execute().getResult(),
+                    () -> this.instance.getClient().postDocument(postDocOption).execute().getResult());
             InputStream in = new ByteArrayInputStream(content.getFilename()
                     .getBytes(StandardCharsets.UTF_8));
             createAttachment(createResp.getId(), content.getFilename(), in, content.getContentType());
@@ -662,26 +652,20 @@ public class DatabaseConnectorCloudant {
                 .ddoc(ddoc)
                 .build();
 
-        DocumentResult response;
-        try {
-            response = this.instance.getClient()
-                    .putDesignDocument(designDocumentOptions).execute()
-                    .getResult();
-        } catch (ConflictException | TooManyRequestsException e) {
-            try {
-                Thread.sleep(Duration.ofMillis(100));
-                existingDoc = getDesignDocument(ddoc);
-                if (existingDoc != null) {
-                    designDocument.setId(existingDoc.getId());
-                    designDocument.setRev(existingDoc.getRev());
-                }
-                response = this.instance.getClient()
+        DocumentResult response = executeWithBackoffRetry(
+                () -> this.instance.getClient()
                         .putDesignDocument(designDocumentOptions).execute()
-                        .getResult();
-            } catch (InterruptedException ex) {
-                throw e;
-            }
-        }
+                        .getResult(),
+                () -> {
+                    DesignDocument latestDoc = getDesignDocument(ddoc);
+                    if (latestDoc != null) {
+                        designDocument.setId(latestDoc.getId());
+                        designDocument.setRev(latestDoc.getRev());
+                    }
+                    return this.instance.getClient()
+                            .putDesignDocument(designDocumentOptions).execute()
+                            .getResult();
+                });
         boolean success = response.isOk();
         if (!success) {
             log.error("Unable to put design document {} to {}. Error: {}",

@@ -255,7 +255,7 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
             }
             if (!componentIdMap.containsKey(componentId)) {
                 log.error("ComponentId '{}' not found for Release '{}'", componentId, release.getId());
-            	throw new BadRequestClientException("No Component found with Id - " + componentId);
+                throw new BadRequestClientException("No Component found with Id - " + componentId);
             }
             Component component = componentIdMap.get(componentId);
             release.setComponentType(component.getComponentType());
@@ -1277,9 +1277,7 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
             scanStatus = (RequestStatus) scanStatusWithETA[0];
             Object eta = scanStatusWithETA[1];
 
-            timeInterval = (eta == null || eta.toString().isEmpty() || Integer.parseInt(eta.toString()) == 0)
-                    ? timeInterval
-                    : Integer.parseInt(eta.toString());
+            timeInterval = parsePositiveIntOrDefault(eta, timeInterval);
             log.info(String.format("Release : %s .Scan Status : %s , timeinterval : %s",
                     new Object[] { releaseId, scanStatus, timeInterval }));
         } while (++scanStatusCheckCount < maxRetries && scanStatus == RequestStatus.PROCESSING);
@@ -1287,18 +1285,50 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
         return scanStatus == RequestStatus.SUCCESS;
     }
 
+    static int parsePositiveIntOrDefault(Object value, int defaultValue) {
+        if (value == null) {
+            return defaultValue;
+        }
+        String raw = value.toString().trim();
+        if (raw.isEmpty()) {
+            return defaultValue;
+        }
+        try {
+            int parsed = Integer.parseInt(raw);
+            return parsed > 0 ? parsed : defaultValue;
+        } catch (NumberFormatException e) {
+            log.warn("Ignoring invalid integer ETA value '{}', using default {}", raw, defaultValue);
+            return defaultValue;
+        }
+    }
+
     private <T> T getFutureResult(ScheduledFuture<T> future) {
         try {
             return future.get();
-        } catch (InterruptedException | ExecutionException exp) {
-            throw new RuntimeException("Execution of Fossology Process failed:" + exp.getMessage());
+        } catch (InterruptedException exp) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Execution of Fossology Process interrupted:" + exp.getMessage(), exp);
+        } catch (ExecutionException exp) {
+            throw new RuntimeException("Execution of Fossology Process failed:" + exp.getMessage(), exp);
+        }
+    }
+
+    static int parseFossologyJobId(String rawId, String fieldName) throws TException {
+        if (CommonUtils.isNullEmptyOrWhitespace(rawId)) {
+            throw new TException("Invalid Fossology " + fieldName + ": empty value");
+        }
+        try {
+            return Integer.parseInt(rawId.trim());
+        } catch (NumberFormatException e) {
+            throw new TException("Invalid Fossology " + fieldName + ": " + rawId, e);
         }
     }
 
     private RequestStatus checkUnpackCompletedSuccessfully(FossologyService.Iface sw360FossologyClient, String uploadId,
             String releaseId) throws TException {
         log.info("Release : " + releaseId + " .Checking unpack status. uploadId = " + uploadId);
-        Map<String, String> checkUnpackStatus = sw360FossologyClient.checkUnpackStatus(Integer.parseInt(uploadId));
+        Map<String, String> checkUnpackStatus = sw360FossologyClient
+                .checkUnpackStatus(parseFossologyJobId(uploadId, "uploadId"));
         String status = checkUnpackStatus.get("status");
         if (status == null || status.equalsIgnoreCase(RESPONSE_STATUS_VALUE_FAILED)) {
             return RequestStatus.FAILURE;
@@ -1312,7 +1342,8 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
     private Object[] checkScanCompletedSuccessfully(FossologyService.Iface sw360FossologyClient, String scanJobId,
             String releaseId) throws TException {
         log.info("Release : " + releaseId + " .Checking scan status.scanJobId =" + scanJobId);
-        Map<String, String> checkUnpackStatus = sw360FossologyClient.checkScanStatus(Integer.parseInt(scanJobId));
+        Map<String, String> checkUnpackStatus = sw360FossologyClient
+                .checkScanStatus(parseFossologyJobId(scanJobId, "scanJobId"));
         String status = checkUnpackStatus.get("status");
         String eta = checkUnpackStatus.get("eta");
         log.info(String.format("Release : %s .status: %s, eta from response= %s ",
