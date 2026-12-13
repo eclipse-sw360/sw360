@@ -132,4 +132,59 @@ class Sw360UserServiceTest {
         assertNotNull(token);
         assertEquals(Integer.parseInt(API_TOKEN_MAX_VALIDITY_IN_DAYS), token.getNumberOfDaysValid());
     }
+
+    @Test
+    void shouldRejectMissingNameWithoutNullPointerException() throws TException {
+        when(configsClient.getConfigForContainer(eq(ConfigFor.UI_CONFIGURATION)))
+                .thenReturn(Map.of(SW360ConfigKeys.UI_REST_APITOKEN_GENERATOR_ENABLE, "true"));
+
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put("authorities", List.of("READ"));
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> userService.convertToRestApiToken(requestBody, adminUser()));
+        assertEquals("Token name is required.", ex.getMessage());
+    }
+
+    @Test
+    void shouldRejectMissingAuthoritiesWithoutNullPointerException() throws TException {
+        when(configsClient.getConfigForContainer(eq(ConfigFor.UI_CONFIGURATION)))
+                .thenReturn(Map.of(SW360ConfigKeys.UI_REST_APITOKEN_GENERATOR_ENABLE, "false"));
+
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put("name", "my-token");
+
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class,
+                () -> userService.convertToRestApiToken(requestBody, adminUser()));
+        assertEquals("READ permission is required.", ex.getMessage());
+    }
+
+    @Test
+    void shouldRejectMalformedExpirationDateWithIllegalArgumentException() throws TException {
+        when(configsClient.getConfigForContainer(eq(ConfigFor.UI_CONFIGURATION)))
+                .thenReturn(Map.of(SW360ConfigKeys.UI_REST_APITOKEN_GENERATOR_ENABLE, "true"));
+
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put("name", "my-token");
+        requestBody.put("expirationDate", "not-a-valid-date");
+        requestBody.put("authorities", List.of("READ"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> userService.convertToRestApiToken(requestBody, adminUser()));
+    }
+
+    @Test
+    void shouldRejectOverflowingFutureExpirationDate() throws TException {
+        when(configsClient.getConfigForContainer(eq(ConfigFor.UI_CONFIGURATION)))
+                .thenReturn(Map.of(SW360ConfigKeys.UI_REST_APITOKEN_GENERATOR_ENABLE, "true"));
+
+        Map<String, Object> requestBody = new HashMap<>();
+        requestBody.put("name", "my-token");
+        // Days delta exceeds Integer.MAX_VALUE and previously wrapped into a positive int within max validity
+        requestBody.put("expirationDate", "+11759254-01-01");
+        requestBody.put("authorities", List.of("READ", "WRITE"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> userService.convertToRestApiToken(requestBody, adminUser()));
+    }
 }

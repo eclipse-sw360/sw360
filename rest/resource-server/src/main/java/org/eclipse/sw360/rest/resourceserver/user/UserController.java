@@ -335,6 +335,27 @@ public class UserController implements RepresentationModelProcessor<RepositoryLi
         return new ResponseEntity<>(CollectionModel.of(restApiResources), HttpStatus.OK);
     }
 
+    private static final int MAX_API_TOKEN_LENGTH = 1024;
+
+    static int parseValidTokenLength(String tokenLengthStr) {
+        if (CommonUtils.isNullEmptyOrWhitespace(tokenLengthStr)) {
+            throw new BadRequestClientException(
+                    "API token length is not configured. Please set '" + SW360ConfigKeys.REST_API_TOKEN_LENGTH + "' in SW360 configurations.");
+        }
+        final int tokenLength;
+        try {
+            tokenLength = Integer.parseInt(tokenLengthStr.trim());
+        } catch (NumberFormatException e) {
+            throw new BadRequestClientException(
+                    "API token length configuration '" + SW360ConfigKeys.REST_API_TOKEN_LENGTH + "' must be a valid integer.", e);
+        }
+        if (tokenLength <= 0 || tokenLength > MAX_API_TOKEN_LENGTH) {
+            throw new BadRequestClientException(
+                    "API token length configuration '" + SW360ConfigKeys.REST_API_TOKEN_LENGTH + "' must be between 1 and " + MAX_API_TOKEN_LENGTH + ".");
+        }
+        return tokenLength;
+    }
+
     @Operation(summary = "Create rest api token.",
             description = "Create rest api token for current user.",
             responses = {
@@ -361,13 +382,9 @@ public class UserController implements RepresentationModelProcessor<RepositoryLi
     ) throws TException {
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         RestApiToken restApiToken = userService.convertToRestApiToken(requestBody, sw360User);
-        String tokenLengthStr = sw360ConfigurationsService.getSW360Configs()
-                .get(SW360ConfigKeys.REST_API_TOKEN_LENGTH);
-        if (CommonUtils.isNullEmptyOrWhitespace(tokenLengthStr)) {
-            throw new BadRequestClientException(
-                    "API token length is not configured. Please set '" + SW360ConfigKeys.REST_API_TOKEN_LENGTH + "' in SW360 configurations.");
-        }
-        int tokenLength = Integer.parseInt(tokenLengthStr);
+        Map<String, String> configs = sw360ConfigurationsService.getSW360Configs();
+        String tokenLengthStr = configs != null ? configs.get(SW360ConfigKeys.REST_API_TOKEN_LENGTH) : null;
+        int tokenLength = parseValidTokenLength(tokenLengthStr);
         String token = RandomStringUtils.secure().nextAlphanumeric(tokenLength);
         restApiToken.setToken(BCrypt.hashpw(token, API_TOKEN_HASH_SALT));
         sw360User.addToRestApiTokens(restApiToken);
