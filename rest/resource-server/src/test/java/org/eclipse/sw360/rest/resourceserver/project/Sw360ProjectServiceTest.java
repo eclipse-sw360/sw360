@@ -12,6 +12,8 @@ package org.eclipse.sw360.rest.resourceserver.project;
 import org.apache.thrift.TException;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
+import org.eclipse.sw360.datahandler.thrift.ProjectReleaseRelationship;
+import org.eclipse.sw360.datahandler.thrift.RequestStatus;
 import org.eclipse.sw360.datahandler.thrift.Source;
 import org.eclipse.sw360.datahandler.thrift.ThriftClients;
 import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
@@ -54,6 +56,25 @@ public class Sw360ProjectServiceTest {
     @BeforeEach
     public void setUp() {
         projectService = spy(new Sw360ProjectService(mock(RestControllerHelper.class)));
+    }
+
+    @Test
+    public void should_throw_bad_request_when_update_project_returns_invalid_input() throws TException {
+        org.eclipse.sw360.datahandler.thrift.projects.Project project = new org.eclipse.sw360.datahandler.thrift.projects.Project()
+                .setId("project1")
+                .setName("Project1")
+                .setReleaseIdToUsage(Map.of("   ", new ProjectReleaseRelationship()));
+
+        User user = new User().setEmail("test@sw360.org");
+        org.eclipse.sw360.datahandler.thrift.projects.ProjectService.Iface projectClient =
+                mock(org.eclipse.sw360.datahandler.thrift.projects.ProjectService.Iface.class);
+
+        org.mockito.Mockito.doReturn(projectClient).when(projectService).getThriftProjectClient();
+        when(projectClient.updateProject(project, user)).thenReturn(RequestStatus.INVALID_INPUT);
+
+        assertThrows(org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException.class,
+                () -> projectService.updateProject(project, user));
+        verify(projectClient, times(1)).updateProject(project, user);
     }
 
     @Test
