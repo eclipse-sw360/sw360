@@ -82,7 +82,7 @@ public class SearchUtils {
     public static final String EMIT_EDGE_N_GRAM_INDEX = """
               function emitEdgeNGrams(fieldName, text, minGram, maxGram) {
                 if (!text) return;
-                var words = text.toLowerCase().split(/\\\\s+/);
+                var words = text.toLowerCase().split(/\\s+/);
                 for (var i = 0; i < words.length; i++) {
                   var word = words[i];
                   var limit = Math.min(word.length, maxGram);
