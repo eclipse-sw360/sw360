@@ -82,11 +82,11 @@
     </title>
 </head>
 <body>
-    <h1>$projectTitle</h1>
+    <h1>$esc.xml($projectTitle)</h1>
     <h2>Open Source Software</h2>
     <p>$licenseInfoHeader</p>
     #set($anchorRegEx = '(?s).*?<(\s)*?a(\s)+href\s*=.*?>.*?<(\s)*?[\/](\s)*?a(\s)*?>.*?')
-    #set($scriptRegEx = '(?s).*?<(\s)*?script(\s)*?>.*?<(\s)*?[\/](\s)*?script(\s)*?>.*?')
+    #set($scriptRegEx = '(?is).*?(<\s*script\b|<[a-z][^<>]*[\s/\x22\x27]on[a-z]+\s*=|<[a-z][^<>]*=\s*[\x22\x27]?\s*javascript\s*:).*')
     #if($externalIds.keySet().size() > 0)
     <h2>External Identifiers for this Product</h2>
     <table>
@@ -96,8 +96,8 @@
     </tr>
     #foreach ($externalId in $externalIds.keySet())
    <tr>
-       <td>$externalId</td>
-       <td>$externalIds[$externalId]</td>
+       <td>$esc.xml($externalId)</td>
+       <td>$esc.xml($externalIds[$externalId])</td>
    </tr>
 #end
    </table>

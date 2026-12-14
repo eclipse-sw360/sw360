@@ -331,9 +331,15 @@ public class SW360ReportService {
                     }));
         }
 
-        Map<Source, Set<String>> releaseIdToExcludedLicenses = attchmntUsg.stream()
-                .collect(Collectors.toMap(AttachmentUsage::getOwner,
-                        x -> x.getUsageData().getLicenseInfo().getExcludedLicenseIds(), (li1, li2) -> li1));
+        // A license stays in the report while any in-scope project still uses it from that attachment.
+        Map<String, Set<String>> excludedLicenseIdsPerAttachment = attchmntUsg.stream()
+                .collect(Collectors.toMap(AttachmentUsage::getAttachmentContentId,
+                        usage -> new HashSet<>(CommonUtils.nullToEmptySet(
+                                usage.getUsageData().getLicenseInfo().getExcludedLicenseIds())),
+                        (excludedByAll, excludedByNext) -> {
+                            excludedByAll.retainAll(excludedByNext);
+                            return excludedByAll;
+                        }));
 
         Map<String, Boolean> usedAttachmentContentIds = attchmntUsg.stream()
                 .collect(Collectors.toMap(AttachmentUsage::getAttachmentContentId, attUsage -> {
@@ -347,7 +353,7 @@ public class SW360ReportService {
         final Map<String, Map<String, Boolean>> selectedReleaseAndAttachmentIds = new HashMap<>();
         final Map<String, Set<LicenseNameWithText>> excludedLicensesPerAttachments = new HashMap<>();
 
-        getSelectedAttchIdsAndExcludedLicInfo(sw360User, mappedProjectLinks, releaseIdToExcludedLicenses,
+        getSelectedAttchIdsAndExcludedLicInfo(sw360User, mappedProjectLinks, excludedLicenseIdsPerAttachment,
                 usedAttachmentContentIds, selectedReleaseAndAttachmentIds, excludedLicensesPerAttachments, listOfSelectedRelationshipsInString);
 
         String outputGeneratorClassNameWithVariant = reportBean.getGeneratorClassName() + "::" + reportBean.getVariant();
@@ -386,14 +392,13 @@ public class SW360ReportService {
     }
 
     private void getSelectedAttchIdsAndExcludedLicInfo(User sw360User, List<ProjectLink> mappedProjectLinks,
-                                                       Map<Source, Set<String>> releaseIdToExcludedLicenses, Map<String, Boolean> usedAttachmentContentIds,
+                                                       Map<String, Set<String>> excludedLicenseIdsPerAttachment, Map<String, Boolean> usedAttachmentContentIds,
                                                        final Map<String, Map<String, Boolean>> selectedReleaseAndAttachmentIds,
                                                        final Map<String, Set<LicenseNameWithText>> excludedLicensesPerAttachments,
                                                        Set<String> listOfSelectedRelationshipsInString) {
         mappedProjectLinks.forEach(projectLink -> wrapTException(() -> projectLink.getLinkedReleases().stream()
                 .filter(ReleaseLink::isSetAttachments).forEach(releaseLink -> {
                     String releaseLinkId = releaseLink.getId();
-                    Set<String> excludedLicenseIds = releaseIdToExcludedLicenses.get(Source.releaseId(releaseLinkId));
 
                     if(null!=listOfSelectedRelationshipsInString && !listOfSelectedRelationshipsInString.contains(releaseLink.getReleaseRelationship().name())){
                         return;
@@ -410,8 +415,8 @@ public class SW360ReportService {
                             List<LicenseInfoParsingResult> licenseInfoParsingResult = licenseInfoService
                                     .getLicenseInfoForAttachment(release, sw360User, attachemntContentId,
                                             includeConcludedLicense);
-                            excludedLicensesPerAttachments.put(attachemntContentId,
-                                    getExcludedLicenses(excludedLicenseIds, licenseInfoParsingResult));
+                            excludedLicensesPerAttachments.put(attachemntContentId, getExcludedLicenses(
+                                    excludedLicenseIdsPerAttachment.get(attachemntContentId), licenseInfoParsingResult));
                             selectedReleaseAndAttachmentIds.get(releaseLinkId).put(attachemntContentId,
                                     includeConcludedLicense);
                         }

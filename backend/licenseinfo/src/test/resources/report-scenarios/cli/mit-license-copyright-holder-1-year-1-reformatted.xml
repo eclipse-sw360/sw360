@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright Siemens AG, 2026. Part of the SW360 Portal Project.
+  ~
+  ~ This program and the accompanying materials are made
+  ~ available under the terms of the Eclipse Public License 2.0
+  ~ which is available at https://www.eclipse.org/legal/epl-2.0/
+  ~
+  ~ SPDX-License-Identifier: EPL-2.0
+  -->
+<ComponentLicenseInformation component="Mit-1-ws" creator="report-scenarios" date="2026-01-01" baseDoc="-" toolUsed="FOSSology" componentID="mit-1-ws" includesAcknowledgements="true" componentSHA1="7777777777777777777777777777777777777777" version="1.5">
+  <License type="global" name="MIT" spdxidentifier="MIT">
+    <Content><![CDATA[  MIT LICENSE
+
+
+
+   COPYRIGHT (C) 2020 COPYRIGHT HOLDER 1
+
+
+
+   PERMISSION IS HEREBY GRANTED ,  FREE OF CHARGE ,  TO ANY PERSON OBTAINING A COPY
+
+   OF THIS SOFTWARE AND ASSOCIATED DOCUMENTATION FILES (THE "SOFTWARE") ,  TO DEAL
+
+   IN THE SOFTWARE WITHOUT RESTRICTION ,  INCLUDING WITHOUT LIMITATION THE RIGHTS
+
+   TO USE ,  COPY ,  MODIFY ,  MERGE ,  PUBLISH ,  DISTRIBUTE ,  SUBLICENSE ,  AND/OR SELL
+
+   COPIES OF THE SOFTWARE ,  AND TO PERMIT PERSONS TO WHOM THE SOFTWARE IS
+
+   FURNISHED TO DO SO ,  SUBJECT TO THE FOLLOWING CONDITIONS:
+
+
+
+   THE ABOVE COPYRIGHT NOTICE AND THIS PERMISSION NOTICE SHALL BE INCLUDED IN ALL
+
+   COPIES OR SUBSTANTIAL PORTIONS OF THE SOFTWARE.
+
+
+
+   THE SOFTWARE IS PROVIDED "AS IS" ,  WITHOUT WARRANTY OF ANY KIND ,  EXPRESS OR
+
+   IMPLIED ,  INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM ,  DAMAGES OR OTHER
+
+   LIABILITY ,  WHETHER IN AN ACTION OF CONTRACT ,  TORT OR OTHERWISE ,  ARISING FROM,
+
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+
+   SOFTWARE.  ]]></Content>
+    <Files><![CDATA[]]></Files>
+    <FileHash><![CDATA[]]></FileHash>
+  </License>
+  <Obligation>
+    <Topic>Dummy obligation topic</Topic>
+    <Text>Dummy obligation text.</Text>
+  </Obligation>
+</ComponentLicenseInformation>
