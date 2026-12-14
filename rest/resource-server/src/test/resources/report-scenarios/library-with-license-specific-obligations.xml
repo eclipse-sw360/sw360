@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright Siemens AG, 2026. Part of the SW360 Portal Project.
+  SPDX-License-Identifier: EPL-2.0
+-->
+<ComponentLicenseInformation component="${library}" creator="report-scenarios" date="2026-01-01"
+    baseDoc="-" toolUsed="FOSSology" componentID="${library}" includesAcknowledgements="true" Version="1.6">
+  <License type="global" name="MIT" spdxidentifier="MIT">
+    <Content>Permission text for ${library}.</Content>
+    <Acknowledgements>Permission notice for ${library}.</Acknowledgements>
+  </License>
+  <License type="other" name="Zlib" spdxidentifier="Zlib">
+    <Content>Attribution text for ${library}.</Content>
+    <Acknowledgements>Attribution notice for ${library}.</Acknowledgements>
+  </License>
+  <Obligation id="${library}-permission" type="obligation">
+    <Topic>Provide permission for ${library}</Topic>
+    <Text>Ship the permission terms for ${library}.</Text>
+    <Licenses><License>MIT</License></Licenses>
+  </Obligation>
+  <Obligation id="${library}-attribution" type="obligation">
+    <Topic>Provide attribution for ${library}</Topic>
+    <Text>Ship the attribution terms for ${library}.</Text>
+    <Licenses><License>Zlib</License></Licenses>
+  </Obligation>
+</ComponentLicenseInformation>

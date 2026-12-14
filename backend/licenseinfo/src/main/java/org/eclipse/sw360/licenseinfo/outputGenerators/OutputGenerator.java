@@ -34,6 +34,7 @@ import org.eclipse.sw360.licenseinfo.util.LicenseNameWithTextUtils;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.StringWriter;
+import java.text.Normalizer;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -116,6 +117,11 @@ public abstract class OutputGenerator<T> {
         return SW360Utils.getReleaseFullname("", li.getName(), li.getVersion());
     }
 
+    protected static String getProjectTitle(String projectName, String projectVersion) {
+        String name = CommonUtils.nullToEmptyString(projectName);
+        return CommonUtils.isNullEmptyOrWhitespace(projectVersion) ? name : name + " " + projectVersion;
+    }
+
     public VelocityContext getConfiguredVelocityContext() {
         Properties p = new Properties();
         p.setProperty(RuntimeConstants.RESOURCE_LOADER, "file, class");
@@ -128,17 +134,17 @@ public abstract class OutputGenerator<T> {
         return new VelocityContext(velocityToolManager.createContext());
     }
 
-	@NotNull
-	protected SortedMap<String, LicenseInfoParsingResult> getSortedLicenseInfos(
-			Collection<LicenseInfoParsingResult> projectLicenseInfoResults, boolean excludeReleaseVersion) {
-		Map<String, LicenseInfoParsingResult> licenseInfos = excludeReleaseVersion
-				? projectLicenseInfoResults.stream()
-						.collect(Collectors.toMap(this::getComponentLongNameWithoutVersion, li -> li,
-								(l1, l2) -> mergeLicenseInfoParsingResults(l1, l2, true)))
-				: projectLicenseInfoResults.stream().collect(Collectors.toMap(this::getComponentLongName, li -> li,
-						(l1, l2) -> mergeLicenseInfoParsingResults(l1, l2, false)));
-		return sortStringKeyedMap(licenseInfos);
-	}
+    @NotNull
+    protected SortedMap<String, LicenseInfoParsingResult> getSortedLicenseInfos(
+            Collection<LicenseInfoParsingResult> projectLicenseInfoResults, boolean excludeReleaseVersion) {
+        Map<String, LicenseInfoParsingResult> licenseInfos = excludeReleaseVersion
+                ? projectLicenseInfoResults.stream()
+                        .collect(Collectors.toMap(this::getComponentLongNameWithoutVersion, li -> li,
+                                (l1, l2) -> mergeLicenseInfoParsingResults(l1, l2, true)))
+                : projectLicenseInfoResults.stream().collect(Collectors.toMap(this::getComponentLongName, li -> li,
+                        (l1, l2) -> mergeLicenseInfoParsingResults(l1, l2, false)));
+        return sortStringKeyedMap(licenseInfos);
+    }
 
     @NotNull
     protected LicenseInfoParsingResult mergeLicenseInfoParsingResults(LicenseInfoParsingResult r1, LicenseInfoParsingResult r2, boolean excludeReleaseVersion){
@@ -214,34 +220,94 @@ public abstract class OutputGenerator<T> {
     }
 
 
+    /**
+     * Returns the identity key of a license: the exact license name plus its text with whitespace,
+     * punctuation and letter case ignored. Letters, digits and combining marks of any script are kept,
+     * so texts that differ in non-ASCII characters (for example ö and ø) stay different.
+     */
     public static String normaliseLicenseText(LicenseNameWithText lnt) {
-        String name = lnt.getLicenseName();
+        String name = CommonUtils.nullToEmptyString(lnt.getLicenseName());
         String text = lnt.getLicenseText();
 
-        if (text == null || text.isEmpty()) {
-            return "";
+        if (text == null || text.isBlank()) {
+            return name + '\0';
         }
 
-        int len = text.length();
+        String composed = Normalizer.normalize(text, Normalizer.Form.NFC);
+        StringBuilder sb = new StringBuilder(name.length() + 1 + composed.length());
+        sb.append(name).append('\0');
+        int prefixLength = sb.length();
+        composed.codePoints()
+                .filter(OutputGenerator::isSignificantForLicenseIdentity)
+                .map(Character::toLowerCase)
+                .forEach(sb::appendCodePoint);
 
-        StringBuilder sb = new StringBuilder(name.length() + 1 + len);
-
-        for (int i = 0; i < len; i++) {
-            char c = text.charAt(i);
-
-            if ((c >= '0' && c <= '9') ||
-                    (c >= 'a' && c <= 'z')) {
-
-                sb.append(c);
-
-            } else if (c >= 'A' && c <= 'Z') {
-                sb.append((char) (c + 32));
-            }
+        // a text made only of punctuation or symbols keeps those characters, without whitespace
+        if (sb.length() == prefixLength) {
+            composed.codePoints()
+                    .filter(codePoint -> !Character.isWhitespace(codePoint))
+                    .forEach(sb::appendCodePoint);
         }
+        return sb.toString();
+    }
 
-        //if the text is not in English or contains only special characters, retain the original text
-        if(sb.length() == 0) return name + '\0' + text;
-        return  name + '\0' + sb;
+    private static boolean isSignificantForLicenseIdentity(int codePoint) {
+        if (Character.isLetterOrDigit(codePoint)) {
+            return true;
+        }
+        int type = Character.getType(codePoint);
+        return type == Character.NON_SPACING_MARK || type == Character.COMBINING_SPACING_MARK
+                || type == Character.ENCLOSING_MARK;
+    }
+
+    /**
+     * Collects every license of the given results once per identity key (see {@link #normaliseLicenseText}).
+     * When several records share a key, the one with the lexicographically smallest text is the
+     * representative, so the printed wording does not depend on the order of the input.
+     */
+    @NotNull
+    protected static SortedMap<String, LicenseNameWithText> collectUniqueLicenses(
+            Collection<LicenseInfoParsingResult> projectLicenseInfoResults) {
+        Comparator<LicenseNameWithText> byText = Comparator.comparing(LicenseNameWithText::getLicenseText,
+                Comparator.nullsFirst(Comparator.<String>naturalOrder()));
+        SortedMap<String, LicenseNameWithText> uniqueLicenses = new TreeMap<>();
+        for (LicenseNameWithText license : getAllLicenseNameWithTexts(projectLicenseInfoResults)) {
+            uniqueLicenses.merge(normaliseLicenseText(license), license,
+                    (current, candidate) -> byText.compare(candidate, current) < 0 ? candidate : current);
+        }
+        return uniqueLicenses;
+    }
+
+    /**
+     * Returns the licenses of one release sorted by name and text, keeping one record per identity key.
+     */
+    @NotNull
+    protected static List<LicenseNameWithText> getUniqueSortedLicensesOfRelease(Set<LicenseNameWithText> licenses) {
+        if (licenses == null) {
+            return new ArrayList<>();
+        }
+        Map<String, LicenseNameWithText> uniqueLicenses = new LinkedHashMap<>();
+        licenses.stream()
+                .filter(license -> license != null && !LicenseNameWithTextUtils.isEmpty(license))
+                .sorted(Comparator.comparing(LicenseNameWithText::getLicenseName,
+                                Comparator.nullsFirst(Comparator.<String>naturalOrder()))
+                        .thenComparing(LicenseNameWithText::getLicenseText,
+                                Comparator.nullsFirst(Comparator.<String>naturalOrder())))
+                .forEach(license -> uniqueLicenses.putIfAbsent(normaliseLicenseText(license), license));
+        return new ArrayList<>(uniqueLicenses.values());
+    }
+
+    private static List<LicenseNameWithText> getAllLicenseNameWithTexts(
+            Collection<LicenseInfoParsingResult> projectLicenseInfoResults) {
+        return projectLicenseInfoResults.stream()
+                .filter(Objects::nonNull)
+                .map(LicenseInfoParsingResult::getLicenseInfo)
+                .filter(Objects::nonNull)
+                .map(LicenseInfo::getLicenseNamesWithTexts)
+                .filter(Objects::nonNull)
+                .flatMap(Set::stream)
+                .filter(license -> license != null && !LicenseNameWithTextUtils.isEmpty(license))
+                .collect(Collectors.toList());
     }
 
     @NotNull
@@ -269,22 +335,6 @@ public abstract class OutputGenerator<T> {
         }
 
         return new TreeMap<>(acknowledgements);
-    }
-
-    @NotNull
-    protected static List<LicenseNameWithText> getSortedLicenseNameWithTexts(Collection<LicenseInfoParsingResult> projectLicenseInfoResults) {
-        Set<LicenseNameWithText> licenseNamesWithText = projectLicenseInfoResults.stream()
-                .map(LicenseInfoParsingResult::getLicenseInfo)
-                .filter(Objects::nonNull)
-                .map(LicenseInfo::getLicenseNamesWithTexts)
-                .filter(Objects::nonNull)
-                .flatMap(Set::stream)
-                .collect(Collectors.toSet());
-
-        return licenseNamesWithText.stream()
-                .filter(licenseNameWithText -> !LicenseNameWithTextUtils.isEmpty(licenseNameWithText))
-                .sorted(Comparator.comparing(LicenseNameWithText::getLicenseName, String.CASE_INSENSITIVE_ORDER))
-                .collect(Collectors.toList());
     }
 
     private static <U> SortedMap<String, U> sortStringKeyedMap(Map<String, U> unsorted){
@@ -334,23 +384,7 @@ public abstract class OutputGenerator<T> {
         vc.put(LICENSE_INFO_HEADER_TEXT, licenseInfoHeaderText);
         vc.put(OBLIGATIONS_TEXT, obligationsText);
 
-        SortedMap<String, LicenseNameWithText> uniqueLicenses = new TreeMap<>();
-        Map<LicenseNameWithText, String> objToString= new LinkedHashMap<>();
-
-        for (LicenseInfoParsingResult r : projectLicenseInfoResults) {
-            if (r == null || r.getLicenseInfo() == null) continue;
-
-            Set<LicenseNameWithText> set = r.getLicenseInfo().getLicenseNamesWithTexts();
-            if (set == null || set.isEmpty()) continue;
-
-            for (LicenseNameWithText lnt : set) {
-                if (lnt == null || LicenseNameWithTextUtils.isEmpty(lnt)) continue;
-
-                String key = normaliseLicenseText(lnt);
-                uniqueLicenses.putIfAbsent(key, lnt);
-                objToString.put(lnt,key);
-            }
-        }
+        SortedMap<String, LicenseNameWithText> uniqueLicenses = collectUniqueLicenses(projectLicenseInfoResults);
 
         Map<String, Integer> licenseToReferenceId = new LinkedHashMap<>();
         Map<Integer, LicenseNameWithText> allLicensesForVm = new LinkedHashMap<>();
@@ -368,37 +402,34 @@ public abstract class OutputGenerator<T> {
         Map<String, LicenseInfoParsingResult> successResults = new HashMap<>();
         Map<String, List<LicenseInfoParsingResult>> failedResults= new HashMap<>();
         Map<LicenseNameWithText,Integer> licenseNameWithTextToRefId = new HashMap<>();
-
-        parseAllReleases(projectLicenseInfoResults, excludeReleaseVersion, failedResults, successResults);
-
-        //sort licenseNameWithText object within each Release
-        for (LicenseInfoParsingResult r : successResults.values()) {
-            LicenseInfo li = r.getLicenseInfo();
-            if (li == null) continue;
-            Set<LicenseNameWithText> set = li.getLicenseNamesWithTexts();
-            if (set == null) continue;
-            for(LicenseNameWithText lnt : set) {
-                String key = objToString.get(lnt);
-                licenseNameWithTextToRefId.put(lnt,licenseToReferenceId.get(key));
-            }
-            if (set.size() > 1) {
-                List<LicenseNameWithText> sortedLicenses = new ArrayList<>(set);
-                sortedLicenses.sort(Comparator.comparing(LicenseNameWithText::getLicenseName,
-                        Comparator.nullsFirst(Comparator.naturalOrder()))
-                        .thenComparing(LicenseNameWithText::getLicenseText,
-                                Comparator.nullsFirst(Comparator.naturalOrder())));
-                li.setLicenseNamesWithTexts(new LinkedHashSet<>(sortedLicenses));
-            }
+        for (LicenseNameWithText license : getAllLicenseNameWithTexts(projectLicenseInfoResults)) {
+            licenseNameWithTextToRefId.put(license, licenseToReferenceId.get(normaliseLicenseText(license)));
         }
+
+        // work on copies so that merging and sorting never change the caller's parsing results
+        List<LicenseInfoParsingResult> resultCopies = projectLicenseInfoResults.stream()
+                .filter(Objects::nonNull)
+                .map(LicenseInfoParsingResult::new)
+                .collect(Collectors.toList());
+        parseAllReleases(resultCopies, excludeReleaseVersion, failedResults, successResults);
 
         SortedMap<String, LicenseInfoParsingResult> sortedReleases =
                 sortStringKeyedMap(successResults);
+        // also display acknowledgments
+        // templates expect releaseName -> licenseName -> acknowledgement texts
+        // computed before the per-release de-duplication so that no acknowledgement is lost
+        Map<String, Map<String, Set<String>>> acknowledgements = getSortedAcknowledgements(sortedReleases);
+
+        // sort licenseNameWithText objects within each release and list each license only once per release
+        for (LicenseInfoParsingResult r : successResults.values()) {
+            LicenseInfo li = r.getLicenseInfo();
+            if (li == null || li.getLicenseNamesWithTexts() == null) continue;
+            li.setLicenseNamesWithTexts(new LinkedHashSet<>(getUniqueSortedLicensesOfRelease(li.getLicenseNamesWithTexts())));
+        }
+
         vc.put(LICENSE_REFERENCE_ID_MAP_CONTEXT_PROPERTY, licenseNameWithTextToRefId);
         vc.put(LICENSE_INFO_RESULTS_CONTEXT_PROPERTY, sortedReleases);
         vc.put(LICENSE_INFO_ERROR_RESULTS_CONTEXT_PROPERTY, failedResults);
-        // also display acknowledgments
-        // templates expect releaseName -> licenseName -> acknowledgement texts
-        Map<String, Map<String, Set<String>>> acknowledgements = getSortedAcknowledgements(sortedReleases);
         vc.put(ACKNOWLEDGEMENTS_CONTEXT_PROPERTY, acknowledgements);
 
         vc.put(EXTERNAL_IDS, externalIds);

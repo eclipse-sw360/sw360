@@ -44,8 +44,6 @@ import org.openxmlformats.schemas.wordprocessingml.x2006.main.CTText;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STMerge;
 import org.openxmlformats.schemas.wordprocessingml.x2006.main.STUnderline;
 
-import com.google.common.collect.Maps;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -171,8 +169,6 @@ public class DocxGenerator extends OutputGenerator<byte[]> {
                     .sorted(Comparator.comparing(li -> getComponentLongName(li), String.CASE_INSENSITIVE_ORDER))
                     .collect(Collectors.toList());
         }
-        Map<LicenseNameWithText, Integer> licenseToReferenceId = populatelicenseToReferenceId(projectLicenseInfoResults,
-                Maps.newHashMap());
         String projectName = project.getName();
         String projectVersion = project.getVersion();
 
@@ -186,10 +182,11 @@ public class DocxGenerator extends OutputGenerator<byte[]> {
             return;
         }
 
+        Map<String, LicenseText> licenseToReferenceId = indexLicenseTexts(projectLicenseInfoResults);
         fillReleaseBulletList(document, projectLicenseInfoResults, excludeReleaseVersion);
         fillReleaseDetailList(document, projectLicenseInfoResults, includeObligations, licenseToReferenceId,
                 excludeReleaseVersion);
-        fillLicenseList(document, projectLicenseInfoResults, licenseToReferenceId);
+        fillLicenseList(document, licenseToReferenceId);
     }
 
     private void printErrorForNoRelease(XWPFDocument document,
@@ -199,15 +196,19 @@ public class DocxGenerator extends OutputGenerator<byte[]> {
         addFormattedText(errorRun, errorText, FONT_SIZE, false, ALERT_COLOR);
     }
 
-    private Map<LicenseNameWithText, Integer> populatelicenseToReferenceId(
-            Collection<LicenseInfoParsingResult> projectLicenseInfoResults,
-            Map<LicenseNameWithText, Integer> licenseToReferenceId) {
-        int referenceId = 1;
-        List<LicenseNameWithText> licenseNamesWithTexts = getSortedLicenseNameWithTexts(projectLicenseInfoResults);
-        for (LicenseNameWithText licenseNamesWithText : licenseNamesWithTexts) {
-            licenseToReferenceId.put(licenseNamesWithText, referenceId++);
+    private record LicenseText(int reference, String name, String body) {
+        static LicenseText from(int reference, LicenseNameWithText license) {
+            return new LicenseText(reference,
+                    license.isSetLicenseName() ? license.getLicenseName() : UNKNOWN_LICENSE_NAME,
+                    nullToEmptyString(license.getLicenseText()));
         }
-        return licenseToReferenceId;
+    }
+
+    private Map<String, LicenseText> indexLicenseTexts(Collection<LicenseInfoParsingResult> results) {
+        Map<String, LicenseText> references = new LinkedHashMap<>();
+        collectUniqueLicenses(results).forEach((key, license) ->
+                references.put(key, LicenseText.from(references.size() + 1, license)));
+        return references;
     }
 
     private void fillExternalIds(XWPFDocument document, Map<String, String> externalIdMap) {
@@ -799,22 +800,24 @@ public class DocxGenerator extends OutputGenerator<byte[]> {
 
     private void fillReleaseDetailList(XWPFDocument document,
             Collection<LicenseInfoParsingResult> projectLicenseInfoResults, boolean includeObligations,
-            Map<LicenseNameWithText, Integer> licenseToReferenceId, boolean excludeReleaseVersion) throws TException {
+            Map<String, LicenseText> licenseToReferenceId, boolean excludeReleaseVersion) throws TException {
         addFormattedText(document.createParagraph().createRun(), "Detailed Releases Information", FONT_SIZE + 2, true);
         setText(document.createParagraph().createRun(), "Please note the following license conditions and copyright " +
                 "notices applicable to Open Source Software and/or other components (or parts thereof):");
         addNewLines(document, 0);
         Map<String, Map<String, Set<String>>> sortedAcknowledgement = getAcknowledgement(projectLicenseInfoResults,
                 excludeReleaseVersion);
+        Set<String> releasesWithNotices = new HashSet<>();
         for (LicenseInfoParsingResult parsingResult : projectLicenseInfoResults) {
             addReleaseTitle(document, parsingResult, excludeReleaseVersion);
-            if (excludeReleaseVersion) {
-                addAcknowledgement(document,
-                        sortedAcknowledgement.get(getComponentLongNameWithoutVersion(parsingResult)));
-            } else {
-                addAcknowledgement(document, sortedAcknowledgement.get(getComponentLongName(parsingResult)));
-            }
             if (parsingResult.getStatus() == LicenseInfoRequestStatus.SUCCESS) {
+                String releaseName = getComponentLongName(parsingResult);
+                String releaseKey = parsingResult.isSetRelease() && parsingResult.getRelease().isSetId()
+                        ? parsingResult.getRelease().getId() : releaseName;
+                if (releasesWithNotices.add(releaseKey)) {
+                    addAcknowledgement(document, sortedAcknowledgement.get(excludeReleaseVersion
+                            ? getComponentLongNameWithoutVersion(parsingResult) : releaseName));
+                }
                 addLicenses(document, parsingResult, includeObligations, licenseToReferenceId);
                 addNewLines(document, 1);
                 addCopyrights(document, parsingResult);
@@ -883,33 +886,23 @@ public class DocxGenerator extends OutputGenerator<byte[]> {
     }
 
     private void addLicenses(XWPFDocument document, LicenseInfoParsingResult parsingResult, boolean includeObligations,
-            Map<LicenseNameWithText, Integer> licenseToReferenceId)
+            Map<String, LicenseText> licenseToReferenceId)
             throws TException {
         XWPFRun licensesTitleRun = document.createParagraph().createRun();
         addNewLines(licensesTitleRun, 1);
         addFormattedText(licensesTitleRun, "Licenses", FONT_SIZE, true);
-        StringBuilder licenseNameWithCount = new StringBuilder();
         if (parsingResult.isSetLicenseInfo()) {
             LicenseInfo licenseInfo = parsingResult.getLicenseInfo();
             if (licenseInfo.isSetLicenseNamesWithTexts()) {
-                List<LicenseNameWithText> licenseNameWithTexts = licenseInfo.getLicenseNamesWithTexts().stream()
-                        .filter(licenseNameWithText -> !LicenseNameWithTextUtils.isEmpty(licenseNameWithText))
-                        .sorted(Comparator.comparing(LicenseNameWithText::getLicenseName,
-                                String.CASE_INSENSITIVE_ORDER))
-                        .collect(Collectors.toList());
-
-                for (LicenseNameWithText licenseNameWithText : licenseNameWithTexts) {
+                for (LicenseNameWithText licenseNameWithText : getUniqueSortedLicensesOfRelease(
+                        licenseInfo.getLicenseNamesWithTexts())) {
                     XWPFParagraph licensePara = document.createParagraph();
                     licensePara.setSpacingAfter(0);
-                    String licenseName = licenseNameWithText.isSetLicenseName() ? licenseNameWithText.getLicenseName()
-                            : UNKNOWN_LICENSE_NAME;
-                    licenseNameWithCount.append(licenseName).append("(")
-                            .append(licenseToReferenceId.get(licenseNameWithText)).append(")");
-                    addBookmarkHyperLink(licensePara, String.valueOf(licenseToReferenceId.get(licenseNameWithText)),
-                            licenseNameWithCount.toString());
-                    licenseNameWithCount.setLength(0);
+                    LicenseText license = licenseToReferenceId.get(normaliseLicenseText(licenseNameWithText));
+                    int reference = license.reference();
+                    addBookmarkHyperLink(licensePara, String.valueOf(reference), license.name() + "(" + reference + ")");
                     if (includeObligations) {
-                        addLicenseObligations(document, licenseName);
+                        addLicenseObligations(document, license.name());
                     }
                 }
             }
@@ -971,27 +964,19 @@ public class DocxGenerator extends OutputGenerator<byte[]> {
         return licenseClient.getLicenses();
     }
 
-    private void fillLicenseList(XWPFDocument document, Collection<LicenseInfoParsingResult> projectLicenseInfoResults,
-            Map<LicenseNameWithText, Integer> licenseToReferenceId) {
-        List<LicenseNameWithText> licenseNameWithTexts = OutputGenerator
-                .getSortedLicenseNameWithTexts(projectLicenseInfoResults);
+    private void fillLicenseList(XWPFDocument document, Map<String, LicenseText> licenseToReferenceId) {
         XWPFRun licenseHeaderRun = document.createParagraph().createRun();
         addFormattedText(licenseHeaderRun, "License texts", FONT_SIZE + 2, true);
         addNewLines(document, 0);
-        StringBuilder licenseNameWithCount = new StringBuilder();
-        for (LicenseNameWithText licenseNameWithText : licenseNameWithTexts) {
+        licenseToReferenceId.values().forEach(license -> {
+            int reference = license.reference();
             XWPFParagraph licenseParagraph = document.createParagraph();
             licenseParagraph.setStyle(STYLE_HEADING);
-            String licenseName = licenseNameWithText.isSetLicenseName() ? licenseNameWithText.getLicenseName()
-                    : UNKNOWN_LICENSE_NAME;
-            licenseNameWithCount.append(licenseToReferenceId.get(licenseNameWithText)).append(": ").append(licenseName);
-            addBookmark(licenseParagraph, String.valueOf(licenseToReferenceId.get(licenseNameWithText)),
-                    licenseNameWithCount.toString());
-            licenseNameWithCount.setLength(0);
+            addBookmark(licenseParagraph, String.valueOf(reference), reference + ": " + license.name());
             addNewLines(document, 0);
-            setText(document.createParagraph().createRun(), nullToEmptyString(licenseNameWithText.getLicenseText()));
+            setText(document.createParagraph().createRun(), license.body());
             addNewLines(document, 1);
-        }
+        });
     }
 
     private void fillLinkedObligations(XWPFDocument document, Map<String, ObligationStatusInfo> obligationsStatus) {

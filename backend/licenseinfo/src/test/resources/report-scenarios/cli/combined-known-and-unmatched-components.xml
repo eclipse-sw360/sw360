@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright Siemens AG, 2026. Part of the SW360 Portal Project.
+  ~
+  ~ This program and the accompanying materials are made
+  ~ available under the terms of the Eclipse Public License 2.0
+  ~ which is available at https://www.eclipse.org/legal/epl-2.0/
+  ~
+  ~ SPDX-License-Identifier: EPL-2.0
+  -->
+<CombinedCLI component="Combined" creator="report-scenarios" date="2026-01-01" baseDoc="-" componentID="combined">
+  <License type="global" name="MIT" subtype="global" srcFile="mit-license-copyright-holder-1-year-1.xml" srcComponent="ext-A">
+    <Content><![CDATA[MIT License
+
+Copyright (c) 2020 Copyright Holder 1
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.]]></Content>
+    <Files><![CDATA[a.c]]></Files>
+    <Acknowledgements><![CDATA[ACK-COMBINED-MIT]]></Acknowledgements>
+  </License>
+  <License type="global" name="Apache-2.0" subtype="global" srcFile="apache-unmatched-component.xml" srcComponent="ext-X">
+    <Content><![CDATA[Apache License, Version 2.0
+
+[Abbreviated test text - not the full license. Marker: TEXT-APACHE-2.0]
+Terms and conditions for use, reproduction and distribution.]]></Content>
+    <Files><![CDATA[x.java]]></Files>
+  </License>
+  <Copyright srcComponent="ext-A" srcFile="mit-license-copyright-holder-1-year-1.xml">
+    <Content><![CDATA[Copyright (c) 2020 Copyright Holder 1]]></Content>
+    <Files><![CDATA[a.c]]></Files>
+  </Copyright>
+  <Copyright srcComponent="ext-X" srcFile="apache-unmatched-component.xml">
+    <Content><![CDATA[Copyright (c) 2021 Copyright Holder 6]]></Content>
+    <Files><![CDATA[x.java]]></Files>
+  </Copyright>
+</CombinedCLI>

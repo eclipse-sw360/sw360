@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright Siemens AG, 2026. Part of the SW360 Portal Project.
+  ~
+  ~ This program and the accompanying materials are made
+  ~ available under the terms of the Eclipse Public License 2.0
+  ~ which is available at https://www.eclipse.org/legal/epl-2.0/
+  ~
+  ~ SPDX-License-Identifier: EPL-2.0
+  -->
+<ComponentLicenseInformation component="Comp-OblWs" creator="report-scenarios" date="2026-01-01" baseDoc="-" toolUsed="FOSSology" componentID="comp-oblws" includesAcknowledgements="true" componentSHA1="1111111111111111111111111111111111111111" Version="1.6">
+  <License type="global" name="Apache-2.0" spdxidentifier="Apache-2.0">
+    <Content><![CDATA[Apache License, Version 2.0
+
+[Abbreviated test text - not the full license. Marker: TEXT-APACHE-2.0]
+Terms and conditions for use, reproduction and distribution.]]></Content>
+  </License>
+  <Obligation id="OW1" type="obligation">
+    <Topic>   Retain
+      notices   </Topic>
+    <Text><![CDATA[
+   OBLIGATION-TEXT-OW1 kept verbatim   
+]]></Text>
+    <Licenses><License>  Apache-2.0  </License><License/></Licenses>
+  </Obligation>
+  <Obligation>
+    <Text><![CDATA[OBLIGATION-TEXT-NO-TOPIC]]></Text>
+  </Obligation>
+</ComponentLicenseInformation>

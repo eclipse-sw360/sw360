@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright Siemens AG, 2026. Part of the SW360 Portal Project.
+  ~
+  ~ This program and the accompanying materials are made
+  ~ available under the terms of the Eclipse Public License 2.0
+  ~ which is available at https://www.eclipse.org/legal/epl-2.0/
+  ~
+  ~ SPDX-License-Identifier: EPL-2.0
+  -->
+<ComponentLicenseInformation component="Comp-Esc" componentSHA1="5555555555555555555555555555555555555555">
+  <License type="global" name="MIT" spdxidentifier="MIT">
+    <Content>ESC-TEXT &amp;lt;b&amp;gt;bold&amp;lt;/b&amp;gt; &amp;amp;amp; &amp;copy; done</Content>
+    <Files><![CDATA[]]></Files>
+    <FileHash><![CDATA[]]></FileHash>
+  </License>
+  <Obligation>
+    <Topic>Dummy obligation topic</Topic>
+    <Text>Dummy obligation text.</Text>
+  </Obligation>
+  <Copyright><Content>Copyright &amp;copy; 2026 Esc &amp;amp; Co</Content><Files></Files><FileHash></FileHash></Copyright>
+</ComponentLicenseInformation>
