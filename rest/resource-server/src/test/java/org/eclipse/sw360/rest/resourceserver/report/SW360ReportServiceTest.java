@@ -10,6 +10,7 @@
 package org.eclipse.sw360.rest.resourceserver.report;
 
 import org.apache.thrift.TException;
+import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.thrift.MainlineState;
 import org.eclipse.sw360.datahandler.thrift.ProjectReleaseRelationship;
 import org.eclipse.sw360.datahandler.thrift.ReleaseRelationship;
@@ -18,6 +19,7 @@ import org.eclipse.sw360.datahandler.thrift.RequestSummary;
 import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.Source;
 import org.eclipse.sw360.datahandler.thrift.attachments.*;
+import org.eclipse.sw360.datahandler.thrift.components.ComponentService;
 import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.datahandler.thrift.components.ReleaseLink;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfoFile;
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.MockedStatic;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -42,15 +45,21 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.withSettings;
 import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
 
 @ExtendWith(MockitoExtension.class)
@@ -212,5 +221,111 @@ public class SW360ReportServiceTest {
 
         assertNotNull(exception.getWhy());
         assertTrue(exception.getWhy().contains("An error occurred while exporting xml SBOM for project: parentId"));
+    }
+
+    @Test
+    public void should_return_only_selected_attachments_of_subprojects_when_usages_are_saved_under_root() throws TException {
+        parentProject.setReleaseIdToUsage(Map.of("relP", new ProjectReleaseRelationship(ReleaseRelationship.CONTAINED, MainlineState.MAINLINE)));
+        subProject.setReleaseIdToUsage(Map.of("relS", new ProjectReleaseRelationship(ReleaseRelationship.CONTAINED, MainlineState.MAINLINE)));
+        mockSavedSourceUsages(sourceUsage("relP", "P-a"), sourceUsage("relS", "S-a"));
+        given(projectService.getReleaseIds("parentId", testUser, true)).willReturn(Set.of("relP", "relS"));
+
+        ComponentService.Iface componentClientMock = mock(ComponentService.Iface.class);
+        sw360ReportService.componentclient = componentClientMock;
+        lenient().when(componentClientMock.getFullReleasesById(any(), any()))
+                .thenReturn(List.of(releaseWithAttachments("relS", sourceAttachment("S-a"), sourceAttachment("S-b"))));
+        lenient().when(projectService.getProjectForUserById(eq("subId"), any())).thenReturn(subProject);
+
+        ProjectLink subProjectLink = new ProjectLink();
+        subProjectLink.setId("subId");
+        try (MockedStatic<SW360Utils> utils = mockStatic(SW360Utils.class, withSettings().lenient())) {
+            utils.when(() -> SW360Utils.getLinkedProjectsAsFlatList(any(Project.class), anyBoolean(), any(), any()))
+                    .thenReturn(List.of(subProjectLink));
+
+            List<String> result = sw360ReportService.getAttachmentIdFromAttachmentUsages(parentProject, testUser, true);
+
+            assertThat(result).containsExactlyInAnyOrder("P-a", "S-a");
+        }
+        verify(componentClientMock, never()).getFullReleasesById(any(), any());
+    }
+
+    @Test
+    public void should_exclude_attachments_of_subprojects_when_not_requested_even_if_saved_under_root() throws TException {
+        mockSavedSourceUsages(sourceUsage("relP", "P-a"), sourceUsage("relS", "S-a"));
+        given(projectService.getReleaseIds("parentId", testUser, false)).willReturn(Set.of("relP"));
+        sw360ReportService.componentclient = mock(ComponentService.Iface.class);
+
+        List<String> result = sw360ReportService.getAttachmentIdFromAttachmentUsages(parentProject, testUser, false);
+
+        assertThat(result).containsExactly("P-a");
+    }
+
+    @Test
+    public void should_return_empty_list_when_saved_usages_are_outside_the_requested_scope() throws TException {
+        mockSavedSourceUsages(sourceUsage("relS", "S-a"));
+        given(projectService.getReleaseIds("parentId", testUser, false)).willReturn(Set.of("relP"));
+        ComponentService.Iface componentClientMock = mock(ComponentService.Iface.class);
+        sw360ReportService.componentclient = componentClientMock;
+
+        List<String> result = sw360ReportService.getAttachmentIdFromAttachmentUsages(parentProject, testUser, false);
+
+        assertThat(result).isEmpty();
+        verify(componentClientMock, never()).getFullReleasesById(any(), any());
+    }
+
+    @Test
+    public void should_fall_back_to_all_source_attachments_when_no_usages_are_saved() throws TException {
+        parentProject.setReleaseIdToUsage(Map.of("relP", new ProjectReleaseRelationship(ReleaseRelationship.CONTAINED, MainlineState.MAINLINE)));
+        mockSavedSourceUsages();
+        Attachment documentAttachment = sourceAttachment("P-doc");
+        documentAttachment.setAttachmentType(AttachmentType.DOCUMENT);
+        ComponentService.Iface componentClientMock = mock(ComponentService.Iface.class);
+        sw360ReportService.componentclient = componentClientMock;
+        given(componentClientMock.getFullReleasesById(eq(Set.of("relP")), any()))
+                .willReturn(List.of(releaseWithAttachments("relP", sourceAttachment("P-a"), sourceSelfAttachment("P-b"), documentAttachment)));
+
+        List<String> result = sw360ReportService.getAttachmentIdFromAttachmentUsages(parentProject, testUser, false);
+
+        assertThat(result).containsExactlyInAnyOrder("P-a", "P-b");
+        verify(projectService, never()).getReleaseIds(any(), any(), anyBoolean());
+    }
+
+    // usages exist only under the root project
+    private void mockSavedSourceUsages(AttachmentUsage... usages) throws TException {
+        AttachmentService.Iface attachmentClientMock = mock(AttachmentService.Iface.class);
+        sw360ReportService.attachmentClient = attachmentClientMock;
+        given(attachmentClientMock.getUsedAttachments(any(Source.class), any(UsageData.class))).willAnswer(invocation -> {
+            Source usedBy = invocation.getArgument(0);
+            return "parentId".equals(usedBy.getProjectId()) ? List.of(usages) : List.of();
+        });
+    }
+
+    private static AttachmentUsage sourceUsage(String releaseId, String attachmentContentId) {
+        AttachmentUsage usage = new AttachmentUsage();
+        usage.setOwner(Source.releaseId(releaseId));
+        usage.setUsedBy(Source.projectId("parentId"));
+        usage.setAttachmentContentId(attachmentContentId);
+        usage.setUsageData(UsageData.sourcePackage(new SourcePackageUsage()));
+        return usage;
+    }
+
+    private static Attachment sourceAttachment(String attachmentContentId) {
+        Attachment attachment = new Attachment();
+        attachment.setAttachmentContentId(attachmentContentId);
+        attachment.setAttachmentType(AttachmentType.SOURCE);
+        return attachment;
+    }
+
+    private static Attachment sourceSelfAttachment(String attachmentContentId) {
+        Attachment attachment = sourceAttachment(attachmentContentId);
+        attachment.setAttachmentType(AttachmentType.SOURCE_SELF);
+        return attachment;
+    }
+
+    private static Release releaseWithAttachments(String releaseId, Attachment... attachments) {
+        Release release = new Release();
+        release.setId(releaseId);
+        release.setAttachments(Set.of(attachments));
+        return release;
     }
 }
