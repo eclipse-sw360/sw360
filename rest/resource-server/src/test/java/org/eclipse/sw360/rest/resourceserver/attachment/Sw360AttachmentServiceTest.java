@@ -13,9 +13,14 @@ package org.eclipse.sw360.rest.resourceserver.attachment;
 
 import org.apache.thrift.TException;
 import org.apache.thrift.transport.TTransportException;
+import org.eclipse.sw360.commonIO.AttachmentFrontendUtils;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
+import org.eclipse.sw360.datahandler.couchdb.AttachmentConnector;
+import org.eclipse.sw360.datahandler.couchdb.AttachmentStreamConnector;
+import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.Source;
 import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
+import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentContent;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentService;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentUsage;
 import org.eclipse.sw360.datahandler.thrift.attachments.CheckStatus;
@@ -25,13 +30,22 @@ import org.eclipse.sw360.rest.resourceserver.core.RestControllerHelper;
 import org.eclipse.sw360.rest.resourceserver.core.ThriftServiceProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Answers;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.MockedConstruction;
 import org.mockito.Spy;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.multipart.MultipartFile;
+
 import java.util.Arrays;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -41,12 +55,19 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 @ExtendWith(MockitoExtension.class)
 public class Sw360AttachmentServiceTest {
@@ -69,6 +90,47 @@ public class Sw360AttachmentServiceTest {
     @BeforeEach
     public void setUp() throws TTransportException {
         lenient().doReturn(thriftService).when(attachmentService).getThriftAttachmentClient();
+    }
+
+    @Test
+    public void testUploadAttachmentContentPropagatesUploadFailure() throws Exception {
+        AttachmentContent attachmentContent = new AttachmentContent()
+                .setId("attachment-content-id")
+                .setFilename("source.zip");
+        SW360Exception uploadFailure = new SW360Exception("Attachment upload failed");
+        AttachmentStreamConnector connector = mock(AttachmentStreamConnector.class);
+        ReflectionTestUtils.setField(attachmentService, "attachmentConnector", mock(AttachmentConnector.class));
+        MultipartFile file = mock(MultipartFile.class);
+        when(file.getOriginalFilename()).thenReturn("source.zip");
+        when(file.getContentType()).thenReturn("application/zip");
+        when(file.getInputStream()).thenReturn(new ByteArrayInputStream("content".getBytes(StandardCharsets.UTF_8)));
+        when(thriftService.makeAttachmentContent(any(AttachmentContent.class))).thenReturn(attachmentContent);
+
+        doThrow(uploadFailure).when(connector).uploadAttachment(eq(attachmentContent), any(InputStream.class));
+
+        // The service constructs this utility directly; intercept construction and keep its methods real.
+        try (MockedConstruction<AttachmentFrontendUtils> frontendUtils = mockConstruction(
+                     AttachmentFrontendUtils.class,
+                     withSettings().defaultAnswer(Answers.CALLS_REAL_METHODS),
+                     (utility, context) -> {
+                         setAttachmentClient(utility, thriftService);
+                         doReturn(connector).when(utility).getConnector();
+                     })) {
+
+            assertThatThrownBy(() -> attachmentService.uploadAttachment(file, new Attachment(), null))
+                    .isSameAs(uploadFailure);
+        }
+    }
+
+    private static void setAttachmentClient(AttachmentFrontendUtils utility, AttachmentService.Iface client) {
+        try {
+            // Construction mocks skip field initializers, so provide the mocked metadata client.
+            Field attachmentClientField = AttachmentFrontendUtils.class.getDeclaredField("attchmntClient");
+            attachmentClientField.setAccessible(true);
+            attachmentClientField.set(utility, ThreadLocal.withInitial(() -> client));
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError("Could not initialize attachment metadata client for construction mock", e);
+        }
     }
 
     private static String attachmentId(int idx) {
