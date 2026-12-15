@@ -338,6 +338,34 @@ public class ClearingRequestTest extends TestIntegrationBase {
     }
 
     @Test
+    public void should_reject_clearing_request_for_user_without_write_access() throws IOException, TException {
+        given(projectServiceMock.getProjectForUserById(anyString(), any())).willReturn(new org.eclipse.sw360.datahandler.thrift.projects.Project());
+        given(moderationServiceMock.getOpenCriticalCrCountByGroup(anyString())).willReturn(0);
+        AddDocumentRequestSummary summary = new AddDocumentRequestSummary();
+        summary.setRequestStatus(AddDocumentRequestStatus.FAILURE);
+        summary.setMessage("You do not have WRITE access to the project");
+        given(projectServiceMock.createClearingRequest(any(), any(), anyString(), anyString())).willReturn(summary);
+
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Object> req = new HashMap<>();
+        req.put("clearingTeam", "admin@sw360.org");
+        req.put("clearingType", "DEEP");
+        req.put("requestedClearingDate", "2030-01-01");
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(req, headers);
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/projects/P-1/clearingRequest",
+                HttpMethod.POST,
+                request,
+                String.class
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertTrue(response.getBody().contains("You do not have WRITE access to the project"));
+    }
+
+    @Test
     public void should_handle_texception_in_get_by_id() throws IOException, TException {
         given(clearingServiceMock.getClearingRequestById(anyString(), any())).willThrow(new TException("thrift"));
 
