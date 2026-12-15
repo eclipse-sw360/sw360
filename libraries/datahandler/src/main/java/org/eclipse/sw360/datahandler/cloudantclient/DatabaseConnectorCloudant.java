@@ -327,7 +327,8 @@ public class DatabaseConnectorCloudant {
      * Get Cloudant Document from DB for give ID. Will use GET call for most
      * request and POST for IDs with `+`.
      * @param id Document ID
-     * @return Document if found. Empty document otherwise.
+     * @return Document if found.
+     * @throws SW360Exception If document is not found for ID or ID is empty
      * @see DatabaseConnectorCloudant::getDocumentWithPost()
      */
     public Document getDocument(@NotNull String id) throws SW360Exception {
@@ -378,8 +379,9 @@ public class DatabaseConnectorCloudant {
         try {
             AllDocsResult resp = this.instance.getClient().postAllDocs(postDocsOption).execute().getResult();
 
-            if (resp.getRows().isEmpty() || resp.getRows().get(0).getDoc() == null) {
-                return new Document();
+            if (resp == null || resp.getRows() == null || resp.getRows().isEmpty()
+                    || resp.getRows().get(0).getDoc() == null) {
+                throw new SW360Exception("Cannot find document: " + id);
             }
 
             return resp.getRows().get(0).getDoc();
@@ -422,6 +424,9 @@ public class DatabaseConnectorCloudant {
     }
 
     public List<DocumentResult> executeBulk(@NotNull Collection<?> list) {
+        if (list.isEmpty()) {
+            return Collections.emptyList();
+        }
         BulkDocs bulkDocs = new BulkDocs.Builder()
                 .docs(list.stream().map(this::getDocumentFromPojo).collect(Collectors.toList()))
                 .build();
@@ -431,7 +436,7 @@ public class DatabaseConnectorCloudant {
                 .bulkDocs(bulkDocs)
                 .build();
 
-        List<DocumentResult> responses = Lists.newArrayList();
+        List<DocumentResult> responses;
 
         Object[] entities = list.toArray();
         try {
@@ -441,9 +446,9 @@ public class DatabaseConnectorCloudant {
             }
         } catch (Exception e) {
             log.error("Error in bulk execution", e);
-            return null;
+            return Collections.emptyList();
         }
-        return responses;
+        return responses != null ? responses : Collections.emptyList();
     }
 
     public List<DocumentResult> deleteBulk(@NotNull Collection<Document> deletionCandidates) {
