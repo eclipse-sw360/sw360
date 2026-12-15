@@ -15,9 +15,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.eclipse.sw360.datahandler.thrift.users.DepartmentConfigDTO;
-//import org.eclipse.sw360.users.dto.DepartmentConfigDTO;
 
-import java.io.*;
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.Reader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -28,101 +29,101 @@ public class ReadFileDepartmentConfig {
 
     private static final Logger log = LogManager.getLogger(ReadFileDepartmentConfig.class);
     private static final String FOLDER_LOG = "/logs/";
+    private static final String CONFIG_FILE_NAME = "department-config.json";
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    private final Path customConfigPath;
+
+    public ReadFileDepartmentConfig() {
+        this.customConfigPath = null;
+    }
+
+    ReadFileDepartmentConfig(Path customConfigPath) {
+        this.customConfigPath = customConfigPath;
+    }
 
     protected String getPathConfig() throws IOException {
-        StringBuilder path = new StringBuilder("/");
-        File file = File.createTempFile("check", "text");
-        String pathFile = file.getPath();
-        String[] parts = pathFile.split("/");
-        for (int i = 0; i < parts.length; i++) {
-            if (!parts[i+1].contains("tomcat"))
-                path.append(parts[i+1]).append("/");
-            else {
-                path.append(parts[i+1]).append("/");
-                break;
+        if (customConfigPath != null) {
+            return customConfigPath.toString();
+        }
+        return resolveDefaultConfigPath(Paths.get(System.getProperty("java.io.tmpdir"))).toString();
+    }
+
+    static Path resolveDefaultConfigPath(Path tempDir) {
+        Path normalized = tempDir.toAbsolutePath().normalize();
+        for (int i = 0; i < normalized.getNameCount(); i++) {
+            if (normalized.getName(i).toString().contains("tomcat")) {
+                Path prefix = normalized.subpath(0, i + 1);
+                Path root = normalized.getRoot();
+                Path base = root != null ? root.resolve(prefix) : prefix;
+                return base.resolve(CONFIG_FILE_NAME);
             }
         }
-        return (path + "department-config.json");
-
+        return normalized.resolve(CONFIG_FILE_NAME);
     }
 
     public DepartmentConfigDTO readFileJson() {
         try {
-            File file = new File(getPathConfig());
-            if (file.exists()) {
-                Reader reader = Files.newBufferedReader(Paths.get(getPathConfig()));
-                ObjectMapper objectMapper = new ObjectMapper();
-                JsonNode jsonNode = objectMapper.readTree(reader);
+            Path configPath = Paths.get(getPathConfig());
+            if (!Files.exists(configPath)) {
+                return null;
+            }
+            try (Reader reader = Files.newBufferedReader(configPath)) {
+                JsonNode jsonNode = OBJECT_MAPPER.readTree(reader);
                 JsonNode config = jsonNode.path("configDepartment");
-                String pathFolder = config.path("pathFolder").asText();
-                String lastRunningTime = config.path("lastRunningTime").asText();
-                int showFileLogFrom = config.path("showFileLogFrom").asInt();
-                String pathFolderLog = "";
-                if (!pathFolder.isEmpty()) pathFolderLog = pathFolder + FOLDER_LOG;
-                DepartmentConfigDTO departmentConfigDTO=new DepartmentConfigDTO();
+                String pathFolder = config.path("pathFolder").asText("");
+                String lastRunningTime = config.path("lastRunningTime").asText("");
+                int showFileLogFrom = config.path("showFileLogFrom").asInt(0);
+                String pathFolderLog = pathFolder.isEmpty() ? "" : pathFolder + FOLDER_LOG;
+
+                DepartmentConfigDTO departmentConfigDTO = new DepartmentConfigDTO();
                 departmentConfigDTO.setPathFolder(pathFolder);
                 departmentConfigDTO.setPathFolderLog(pathFolderLog);
                 departmentConfigDTO.setLastRunningTime(lastRunningTime);
                 departmentConfigDTO.setShowFileLogFrom(showFileLogFrom);
                 return departmentConfigDTO;
             }
-        } catch (FileNotFoundException e) {
-            log.error("Error not find the file: {}", e.getMessage());
         } catch (IOException e) {
             log.error("Unread file error: {}", e.getMessage());
+            return null;
         }
-        return null;
     }
 
     public void writePathFolderConfig(String pathFolder) {
-        BufferedWriter writer = null;
-        try {
-            DepartmentConfigDTO configDTO = readFileJson();
-            writer = Files.newBufferedWriter(Paths.get(getPathConfig()));
-            Map<String, Object> config = new HashMap<>();
-            Map<String, Object> map = new HashMap<>();
-            map.put("pathFolder", pathFolder);
-            map.put("lastRunningTime", configDTO.getLastRunningTime());
-            map.put("showFileLogFrom", configDTO.getShowFileLogFrom());
-            config.put("configDepartment", map);
-            ObjectMapper mapper = new ObjectMapper();
-            writer.write(mapper.writeValueAsString(config));
-        } catch (FileNotFoundException e) {
-            log.error("Error not find the file: {}", e.getMessage());
-        } catch (IOException e) {
-            log.error("Unread file error: {}", e.getMessage());
-        } finally {
-            try {
-                if (writer != null) writer.close();
-            } catch (IOException e) {
-                log.info("Error close the file!" , e.getMessage());
-            }
-        }
+        DepartmentConfigDTO existing = readFileJson();
+        String lastRunningTime = existing != null && existing.getLastRunningTime() != null
+                ? existing.getLastRunningTime()
+                : "";
+        int showFileLogFrom = existing != null ? existing.getShowFileLogFrom() : 0;
+        writeConfig(pathFolder != null ? pathFolder : "", lastRunningTime, showFileLogFrom);
     }
 
     public void writeLastRunningTimeConfig(String lastRunningTime) {
-        DepartmentConfigDTO configDTO = readFileJson();
-        BufferedWriter writer = null;
+        DepartmentConfigDTO existing = readFileJson();
+        String pathFolder = existing != null && existing.getPathFolder() != null
+                ? existing.getPathFolder()
+                : "";
+        int showFileLogFrom = existing != null ? existing.getShowFileLogFrom() : 0;
+        writeConfig(pathFolder, lastRunningTime != null ? lastRunningTime : "", showFileLogFrom);
+    }
+
+    private void writeConfig(String pathFolder, String lastRunningTime, int showFileLogFrom) {
         try {
-            writer = Files.newBufferedWriter(Paths.get(getPathConfig()));
-            Map<String, Object> config = new HashMap<>();
+            Path configPath = Paths.get(getPathConfig());
+            Path parent = configPath.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+            }
             Map<String, Object> map = new HashMap<>();
+            map.put("pathFolder", pathFolder);
             map.put("lastRunningTime", lastRunningTime);
-            map.put("pathFolder", configDTO.getPathFolder());
-            map.put("showFileLogFrom", configDTO.getShowFileLogFrom());
-            config.put("configDepartment", map);
-            ObjectMapper mapper = new ObjectMapper();
-            writer.write(mapper.writeValueAsString(config));
-        } catch (FileNotFoundException e) {
-            log.error("Error not find the file: {}", e.getMessage());
+            map.put("showFileLogFrom", showFileLogFrom);
+            Map<String, Object> config = Map.of("configDepartment", map);
+            try (BufferedWriter writer = Files.newBufferedWriter(configPath)) {
+                writer.write(OBJECT_MAPPER.writeValueAsString(config));
+            }
         } catch (IOException e) {
             log.error("Unread file error: {}", e.getMessage());
-        } finally {
-            try {
-                if (writer != null) writer.close();
-            } catch (IOException e) {
-                log.info("Error close the file!" ,e.getMessage());
-            }
         }
     }
 }
