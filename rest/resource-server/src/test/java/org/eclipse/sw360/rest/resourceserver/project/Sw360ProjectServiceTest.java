@@ -285,6 +285,18 @@ public class Sw360ProjectServiceTest {
         assertEquals(3, warnings.size());
     }
 
+    @Test
+    public void should_restore_interrupt_flag_when_shutDownThreadpool_is_interrupted() {
+        Thread.currentThread().interrupt();
+        try {
+            projectService.shutDownThreadpool();
+            assertTrue(Thread.currentThread().isInterrupted(),
+                    "Expected shutDownThreadpool to preserve interrupt status");
+        } finally {
+            Thread.interrupted();
+        }
+    }
+
     private AttachmentUsage sourcePackageUsage(String releaseId, String attachmentContentId) {
         return new AttachmentUsage(Source.releaseId(releaseId), attachmentContentId, Source.projectId("project-id"))
                 .setUsageData(UsageData.sourcePackage(new SourcePackageUsage()));

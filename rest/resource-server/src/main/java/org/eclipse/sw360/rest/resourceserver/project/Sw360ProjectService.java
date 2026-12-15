@@ -1339,14 +1339,18 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
         try {
             releasesFuture = releaseExecutor.invokeAll(callableTasksToGetReleases);
         } catch (InterruptedException e) {
-            throw new RuntimeException("Error getting releases: " + e.getMessage());
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Error getting releases: " + e.getMessage(), e);
         }
 
         List<List<Release>> listOfreleases = releasesFuture.stream().map(fut -> {
             List<Release> rels = new ArrayList<Release>();
             try {
                 rels = fut.get();
-            } catch (InterruptedException | ExecutionException e) {
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Interrupted while getting releases: " + e.getMessage(), e);
+            } catch (ExecutionException e) {
                 Throwable cause = e.getCause();
                 if (cause instanceof ResourceNotFoundException) {
                     throw (ResourceNotFoundException) cause;
@@ -1355,7 +1359,7 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
                 if (cause instanceof AccessDeniedException) {
                     throw (AccessDeniedException) cause;
                 }
-                throw new RuntimeException("Error getting releases: " + e.getMessage());
+                throw new RuntimeException("Error getting releases: " + e.getMessage(), e);
             }
             return rels;
         }).collect(Collectors.toList());
@@ -1397,6 +1401,7 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
             }
         } catch (InterruptedException e) {
             releaseExecutor.shutdownNow();
+            Thread.currentThread().interrupt();
         }
     }
 

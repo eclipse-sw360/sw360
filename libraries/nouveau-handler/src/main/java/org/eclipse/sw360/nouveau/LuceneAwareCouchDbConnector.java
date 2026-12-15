@@ -174,6 +174,7 @@ public class LuceneAwareCouchDbConnector {
                     response = this.client.putDesignDocument(designDocumentOptions)
                             .execute().getResult();
                 } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
                     throw e;
                 }
             }
