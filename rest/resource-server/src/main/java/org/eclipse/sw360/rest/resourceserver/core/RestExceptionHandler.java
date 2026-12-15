@@ -10,6 +10,7 @@
 
 package org.eclipse.sw360.rest.resourceserver.core;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
@@ -44,6 +45,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Map;
 
 @ControllerAdvice
 public class RestExceptionHandler {
@@ -123,6 +125,13 @@ public class RestExceptionHandler {
         return new ResponseEntity<>(new ErrorMessage(e, HttpStatus.CONFLICT), HttpStatus.CONFLICT);
     }
 
+    @ExceptionHandler(ConflictWithDetailsException.class)
+    public ResponseEntity<ErrorMessage> handleConflictWithDetails(ConflictWithDetailsException e) {
+        ErrorMessage errorMessage = new ErrorMessage(e, HttpStatus.CONFLICT);
+        errorMessage.setDetails(e.getDetails());
+        return new ResponseEntity<>(errorMessage, HttpStatus.CONFLICT);
+    }
+
     @ExceptionHandler({AuthenticationException.class})
     public ResponseEntity<ErrorMessage> handleInvalidApiToken(AuthenticationException e) {
         return new ResponseEntity<>(new ErrorMessage(e, HttpStatus.UNAUTHORIZED), HttpStatus.UNAUTHORIZED);
@@ -183,6 +192,8 @@ public class RestExceptionHandler {
         private final int status;
         private final String error;
         private final String message;
+        @JsonInclude(JsonInclude.Include.NON_NULL)
+        private Map<String, Object> details;
 
         public ErrorMessage(Exception e, HttpStatus httpStatus) {
             this.status = httpStatus.value();
@@ -192,6 +203,23 @@ public class RestExceptionHandler {
                     httpStatus.is5xxServerError() ? Level.ERROR : Level.WARN,
                     "Response ({}): {}", this.status, this.message, e
             );
+        }
+    }
+
+    /**
+     * HTTP 409 Conflict whose response also carries machine-readable {@code details}
+     * (e.g. ids of the conflicting documents) so clients can act on them.
+     */
+    public static class ConflictWithDetailsException extends RuntimeException {
+        private final Map<String, Object> details;
+
+        public ConflictWithDetailsException(String message, Map<String, Object> details) {
+            super(message);
+            this.details = details;
+        }
+
+        public Map<String, Object> getDetails() {
+            return details;
         }
     }
 }

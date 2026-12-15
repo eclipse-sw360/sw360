@@ -59,6 +59,8 @@ import org.apache.thrift.TEnum;
 import org.apache.thrift.TException;
 import org.eclipse.sw360.datahandler.thrift.vulnerabilities.VulnerabilityService;
 import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -259,55 +261,46 @@ public class SW360Utils {
     }
 
     /**
-     * Determines the CLI attachment(s) to use for a release. Attachment Usage is consulted first
-     * (checked against all CLI attachments, not just approved ones, since the user may have
-     * explicitly selected a non-approved CLI); if it resolves to exactly one CLI, that one is used.
-     * Otherwise falls back to approved CLIs (or all CLIs if none approved), narrowing further by
-     * usage if that still helps. Adds a warning if still ambiguous.
+     * Get CLI attachments for a release. The Preference is given to the
+     * attachment usage, then to the approved CLI attachments, and finally to
+     * any CLI attachments. If there are multiple candidates in a tier, the list
+     * of candidates is returned and a warning is logged. If there are no
+     * candidates, an empty list is returned.
      */
-    public static List<Attachment> selectCliCandidatesForRelease(Release release,
-            Map<String, Set<String>> releaseIdToUsedContentIds, List<String> warnings) {
+    public static @NonNull List<Attachment> selectCliCandidatesForRelease(
+            Release release, Map<String, Set<String>> releaseIdToUsedContentIds,
+            @Nullable List<String> warnings
+    ) {
         List<Attachment> allCliAttachments = getClxAttachmentForRelease(release);
-        if (allCliAttachments.isEmpty()) {
-            return Collections.emptyList();
-        }
-
-        // Step 1: Attachment Usage takes priority - if it points to exactly one CLI, use it directly
-        Set<String> usedContentIds = releaseIdToUsedContentIds != null
-                ? releaseIdToUsedContentIds.getOrDefault(release.getId(), Collections.emptySet())
-                : Collections.emptySet();
-        List<Attachment> fromUsage = allCliAttachments.stream()
-                .filter(a -> usedContentIds.contains(a.getAttachmentContentId()))
+        Set<String> usedContentIds = nullToEmptySet(
+                nullToEmptyMap(releaseIdToUsedContentIds).get(release.getId()));
+        List<Attachment> candidates = allCliAttachments.stream()
+                .filter(attachment -> usedContentIds.contains(attachment.getAttachmentContentId()))
                 .collect(Collectors.toList());
-        if (fromUsage.size() == 1) {
-            return fromUsage;
-        }
-
-        // Step 2: fall back to approved CLIs (or all CLIs if none approved)
-        List<Attachment> cliCandidates = getApprovedClxAttachmentForRelease(release);
-        if (cliCandidates.isEmpty()) {
-            cliCandidates = allCliAttachments;
-        }
-
-        // Step 3: still ambiguous - narrow further using attachment usage if it helps
-        if (cliCandidates.size() > 1 && !fromUsage.isEmpty()) {
-            cliCandidates = fromUsage;
-        }
-
-        if (cliCandidates.size() > 1 && warnings != null) {
-            List<String> fileNames = cliCandidates.stream()
-                    .map(Attachment::getFilename)
+        String selectionSource = "Attachment Usage";
+        if (candidates.isEmpty()) {
+            candidates = allCliAttachments.stream()
+                    .filter(attachment -> CheckStatus.ACCEPTED.equals(attachment.getCheckStatus()))
                     .collect(Collectors.toList());
-            warnings.add(String.format(
-                    "Release '%s' has %d CLI files selected in Attachment Usage: [%s]. "
-                            + "This may lead to duplicate or incorrect obligations being displayed. "
-                            + "Please select only one correct CLI file per release in the Attachment Usage.",
-                    printName(release), cliCandidates.size(), String.join(", ", fileNames)));
-            log.warn("Release '{}' has {} CLI files; trying each in order. Please correct this in Attachment Usage.",
-                    printName(release), cliCandidates.size());
+            selectionSource = "approved CLI attachments";
         }
-
-        return cliCandidates;
+        if (candidates.isEmpty()) {
+            candidates = allCliAttachments;
+            selectionSource = "available CLI attachments";
+        }
+        if (candidates.size() > 1) {
+            String fileNames = candidates.stream().map(Attachment::getFilename).
+                    collect(Collectors.joining(", "));
+            String warning = String.format(
+                    "Release '%s' has %d CLI files selected from %s: [%s]. "
+                            + "Please select only one correct CLI file per release in Attachment Usage.",
+                    printName(release), candidates.size(), selectionSource, fileNames);
+            log.warn(warning);
+            if (warnings != null) {
+                warnings.add(warning);
+            }
+        }
+        return candidates;
     }
 
     public static Map<String, String> getReleaseIdtoAcceptedCLIMappings(Map<String, ObligationStatusInfo> obligationStatusMap) {

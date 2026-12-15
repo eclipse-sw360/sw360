@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.thrift.TException;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
+import org.eclipse.sw360.datahandler.thrift.ConfigFor;
 import org.eclipse.sw360.datahandler.thrift.Source;
 import org.eclipse.sw360.datahandler.thrift.CycloneDxComponentType;
 import org.eclipse.sw360.datahandler.thrift.PaginationData;
@@ -25,6 +26,7 @@ import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentType;
 import org.eclipse.sw360.datahandler.thrift.attachments.CheckStatus;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentContent;
+import org.eclipse.sw360.datahandler.thrift.components.ClearingState;
 import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.datahandler.thrift.components.EccInformation;
 import org.eclipse.sw360.datahandler.thrift.components.ECCStatus;
@@ -56,6 +58,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.core.io.ByteArrayResource;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -70,6 +73,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
+import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.UI_ENABLE_MANUAL_LICENSE_EDITING_ON_RELEASE_EDIT_PAGE;
 import static org.eclipse.sw360.rest.resourceserver.TestHelper.getDummyReleaseListForTest;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.hasItem;
@@ -273,6 +277,62 @@ public class ReleaseTest extends TestIntegrationBase {
         assertEquals(1, mainLicenseIds.size());
         assertEquals("Apache 2.0 License", mainLicenseIds.getFirst());
         assertNull(responseBody.get("wrong_prop"));
+    }
+
+    @Test
+    public void should_preserve_release_licenses_when_manual_editing_is_disabled() throws IOException, TException {
+        Release existingRelease = getDummyReleaseListForTest().getFirst()
+                .setMainLicenseIds(Set.of("existing-main"))
+                .setOtherLicenseIds(Set.of("existing-other"));
+        given(this.releaseServiceMock.getReleaseForUserById(eq(TestHelper.release1Id), any())).willReturn(existingRelease);
+        given(this.sw360ConfigurationsServiceMock.getConfigForContainer(ConfigFor.UI_CONFIGURATION))
+                .willReturn(Map.of(UI_ENABLE_MANUAL_LICENSE_EDITING_ON_RELEASE_EDIT_PAGE, "false"));
+
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Object> body = new HashMap<>();
+        body.put("mainLicenseIds", new String[] { "submitted-main" });
+        body.put("otherLicenseIds", new String[] { "submitted-other" });
+
+        ResponseEntity<String> response =
+                new TestRestTemplate().exchange("http://localhost:" + port + "/api/releases/" + TestHelper.release1Id,
+                        HttpMethod.PATCH,
+                        new HttpEntity<>(body, headers),
+                        String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        ArgumentCaptor<Release> releaseCaptor = ArgumentCaptor.forClass(Release.class);
+        then(this.releaseServiceMock).should().updateRelease(releaseCaptor.capture(), any());
+        assertEquals(Set.of("existing-main"), releaseCaptor.getValue().getMainLicenseIds());
+        assertEquals(Set.of("existing-other"), releaseCaptor.getValue().getOtherLicenseIds());
+    }
+
+    @Test
+    public void should_not_write_spdx_licenses_when_manual_editing_is_disabled() throws IOException, TException {
+        Release existingRelease = getDummyReleaseListForTest().getFirst()
+                .setMainLicenseIds(Set.of("existing-main"))
+                .setOtherLicenseIds(Set.of("existing-other"));
+        given(this.releaseServiceMock.getReleaseForUserById(eq(TestHelper.release1Id), any())).willReturn(existingRelease);
+        given(this.sw360ConfigurationsServiceMock.getConfigForContainer(ConfigFor.UI_CONFIGURATION))
+                .willReturn(Map.of(UI_ENABLE_MANUAL_LICENSE_EDITING_ON_RELEASE_EDIT_PAGE, "false"));
+
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Set<String>> body = Map.of(
+                "mainLicenseIds", Set.of("submitted-main"),
+                "otherLicenseIds", Set.of("submitted-other"));
+
+        ResponseEntity<String> response =
+                new TestRestTemplate().exchange("http://localhost:" + port + "/api/releases/" + TestHelper.release1Id + "/spdxLicenses",
+                        HttpMethod.POST,
+                        new HttpEntity<>(body, headers),
+                        String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        ArgumentCaptor<Release> releaseCaptor = ArgumentCaptor.forClass(Release.class);
+        then(this.releaseServiceMock).should().updateRelease(releaseCaptor.capture(), any());
+        assertEquals(Set.of("existing-main"), releaseCaptor.getValue().getMainLicenseIds());
+        assertEquals(Set.of("existing-other"), releaseCaptor.getValue().getOtherLicenseIds());
     }
 
     @Test
@@ -545,6 +605,55 @@ public class ReleaseTest extends TestIntegrationBase {
                         String.class);
         assertEquals(HttpStatus.OK, response.getStatusCode());
         TestHelper.checkResponse(response.getBody(), "releases", 2);
+    }
+
+    @Test
+    public void should_get_recent_releases_without_clearing() throws IOException, TException {
+        List<Release> releases = List.of(
+                new Release("Recent new release", "1.0", "component123")
+                        .setId("recent-new")
+                        .setClearingState(ClearingState.NEW_CLEARING)
+                        .setCreatedOn(LocalDate.now().minusMonths(1).toString())
+                        .setAttachments(Set.of(new Attachment().setAttachmentType(AttachmentType.SOURCE))),
+                new Release("Recent scan release", "1.0", "component123")
+                        .setId("recent-scan")
+                        .setClearingState(ClearingState.SCAN_AVAILABLE)
+                        .setCreatedOn(LocalDate.now().minusMonths(2).toString())
+                        .setAttachments(Set.of(new Attachment().setAttachmentType(AttachmentType.SOURCE_SELF))),
+                new Release("No source release", "1.0", "component123")
+                        .setId("no-source")
+                        .setClearingState(ClearingState.NEW_CLEARING)
+                        .setCreatedOn(LocalDate.now().minusMonths(1).toString())
+                        .setAttachments(Set.of(new Attachment().setAttachmentType(AttachmentType.BINARY))),
+                new Release("Cleared release", "1.0", "component123")
+                        .setId("cleared")
+                        .setClearingState(ClearingState.APPROVED)
+                        .setCreatedOn(LocalDate.now().minusMonths(1).toString())
+                        .setAttachments(Set.of(new Attachment().setAttachmentType(AttachmentType.SOURCE))),
+                new Release("Outside time window", "1.0", "component123")
+                        .setId("outside-window")
+                        .setClearingState(ClearingState.NEW_CLEARING)
+                        .setCreatedOn(LocalDate.now().minusMonths(3).toString())
+                        .setAttachments(Set.of(new Attachment().setAttachmentType(AttachmentType.SOURCE)))
+        );
+        given(this.releaseServiceMock.getRecentReleasesWithoutClearing(any())).willReturn(releases.stream()
+                .filter(release -> Set.of("recent-new", "recent-scan").contains(release.getId()))
+                .toList());
+
+        HttpHeaders headers = getHeaders(port);
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/releases?recentReleasesWithoutClearing=true&page=0&page_entries=1",
+                HttpMethod.GET,
+                new HttpEntity<>(null, headers),
+                String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        JsonNode responseBody = new ObjectMapper().readTree(response.getBody());
+        JsonNode returnedReleases = responseBody.path("_embedded").path("sw360:releases");
+        assertEquals(1, returnedReleases.size());
+        assertEquals(2, responseBody.path("page").path("totalElements").asInt());
+        assertTrue(Set.of("Recent new release", "Recent scan release")
+                .contains(returnedReleases.get(0).path("name").asText()));
     }
 
     @Test

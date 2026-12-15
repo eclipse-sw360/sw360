@@ -489,6 +489,20 @@ public class SW360ReportService {
     }
 
     public List<String> getAttachmentIdFromAttachmentUsages(Project sw360Project, User sw360User, boolean withSubProject) {
+        try {
+            // ticks are saved under the root project only
+            final List<AttachmentUsage> selectedUsages = attachmentClient.getUsedAttachments(Source.projectId(sw360Project.getId()),
+                    UsageData.sourcePackage(new SourcePackageUsage()));
+            if (!selectedUsages.isEmpty()) {
+                final Set<String> releaseIdsInScope = projectService.getReleaseIds(sw360Project.getId(), sw360User, withSubProject);
+                return selectedUsages.stream()
+                        .filter(usage -> usage.getOwner().isSetReleaseId() && releaseIdsInScope.contains(usage.getOwner().getReleaseId()))
+                        .map(AttachmentUsage::getAttachmentContentId).distinct().toList();
+            }
+        } catch (TException e) {
+            log.error("Could not read the source package usages of project {}", sw360Project.getId(), e);
+            return List.of();
+        }
         final Set<String> attachmentIds = new HashSet<>();
         final Set<Project> projects = new HashSet<>(List.of(sw360Project));
         if (withSubProject) {
@@ -496,29 +510,19 @@ public class SW360ReportService {
             projects.addAll(linkedProjects.stream().map(link -> wrapTException(() -> projectService.getProjectForUserById(link.getId(), sw360User))).toList());
         }
         for (Project project : projects) {
+            Map<String, ProjectReleaseRelationship> releaseUsage = project.getReleaseIdToUsage();
             try {
-                List<AttachmentUsage> attachmentSourceUsages = attachmentClient.getUsedAttachments(Source.projectId(project.getId()),
-                        UsageData.sourcePackage(new SourcePackageUsage()));
-                List<String> currentProjAttachments = attachmentSourceUsages.stream().map(AttachmentUsage::getAttachmentContentId).toList();
-                if (! currentProjAttachments.isEmpty()) {
-                    attachmentIds.addAll(currentProjAttachments);
-                    continue;
-                }
-                Map<String, ProjectReleaseRelationship> releaseUsage = project.getReleaseIdToUsage();
-                try {
-                    List<Release> releases = componentclient.getFullReleasesById(releaseUsage.keySet(), sw360User);
-                    releases.forEach(release -> {
-                        Set<Attachment> attachments = release.getAttachments();
-                        if (attachments != null) {
-                            attachments.forEach(attachment -> {
-                                if (attachment.getAttachmentType() == AttachmentType.SOURCE || attachment.getAttachmentType() == AttachmentType.SOURCE_SELF) {
-                                    attachmentIds.add(attachment.getAttachmentContentId());
-                                }
-                            });
-                        }
-                    });
-                } catch (TException ignored) {
-                }
+                List<Release> releases = componentclient.getFullReleasesById(releaseUsage.keySet(), sw360User);
+                releases.forEach(release -> {
+                    Set<Attachment> attachments = release.getAttachments();
+                    if (attachments != null) {
+                        attachments.forEach(attachment -> {
+                            if (attachment.getAttachmentType() == AttachmentType.SOURCE || attachment.getAttachmentType() == AttachmentType.SOURCE_SELF) {
+                                attachmentIds.add(attachment.getAttachmentContentId());
+                            }
+                        });
+                    }
+                });
             } catch (TException ignored) {
             }
         }

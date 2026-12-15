@@ -289,14 +289,14 @@ public class Sw360LicenseService {
         }
 
         final HashMap<String, InputStream> inputMap = new HashMap<>();
-        Throwable primaryThrowable = null;
+        Exception primaryThrowable = null;
 
         try (InputStream inputStream = file.getInputStream()) {
             ZipTools.extractZipToInputStreamMap(inputStream, inputMap);
             LicenseService.Iface sw360LicenseClient = getThriftLicenseClient();
             final LicsImporter licsImporter = new LicsImporter(sw360LicenseClient, overwriteIfExternalIdMatches, overwriteIfIdMatchesEvenWithoutExternalIdMatch);
             licsImporter.importLics(sw360User, inputMap);
-        } catch (Throwable t) {
+        } catch (IOException | TException t) {
             primaryThrowable = t;
             throw t;
         } finally {

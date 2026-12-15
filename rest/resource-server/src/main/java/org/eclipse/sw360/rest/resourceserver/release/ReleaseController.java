@@ -13,6 +13,7 @@
 package org.eclipse.sw360.rest.resourceserver.release;
 
 import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.SPDX_DOCUMENT_ENABLED;
+import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.UI_ENABLE_MANUAL_LICENSE_EDITING_ON_RELEASE_EDIT_PAGE;
 import static org.eclipse.sw360.datahandler.common.WrappedException.wrapTException;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 
@@ -80,6 +81,7 @@ import org.eclipse.sw360.rest.resourceserver.attachment.Sw360AttachmentService;
 import org.eclipse.sw360.rest.resourceserver.cache.ApiResponseCacheManager;
 import org.eclipse.sw360.rest.resourceserver.cache.CachedEndpoint;
 import org.eclipse.sw360.rest.resourceserver.cache.CachedResponse;
+import org.eclipse.sw360.rest.resourceserver.configuration.SW360ConfigurationsService;
 import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
 import org.eclipse.sw360.rest.resourceserver.core.HalResource;
 import org.eclipse.sw360.rest.resourceserver.core.MultiStatus;
@@ -147,6 +149,9 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
     private final Sw360VendorService vendorService;
 
     @NonNull
+    private final SW360ConfigurationsService sw360ConfigurationsService;
+
+    @NonNull
     private Sw360AttachmentService attachmentService;
 
     @NonNull
@@ -189,6 +194,8 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
             @RequestParam(value = "luceneSearch", required = false) boolean luceneSearch,
             @Parameter(description = "fetch releases that are in NEW state and have a SRC/SRS attachment")
             @RequestParam(value = "isNewClearingWithSourceAvailable", required = false) boolean isNewClearingWithSourceAvailable,
+            @Parameter(description = "fetch releases in NEW_CLEARING or SCAN_AVAILABLE state with a source attachment created within the last three months")
+            @RequestParam(value = "recentReleasesWithoutClearing", required = false) boolean recentReleasesWithoutClearing,
             @Parameter(description = "A generic filter which searches [id, name, version and externalIds]." +
                     " Note that is field should be used exclusive of other filters.")
             @RequestParam(value = "searchText", required = false) String searchText,
@@ -199,6 +206,8 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
 
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         Map<PaginationData, List<Release>> paginatedReleases = null;
+        PaginationResult<Release> paginationResult = null;
+        List<Release> sw360Releases = new ArrayList<>();
 
         if (CommonUtils.isNotNullEmptyOrWhitespace(searchText) &&
                 (CommonUtils.isNotNullEmptyOrWhitespace(name) || CommonUtils.isNotNullEmptyOrWhitespace(sha1))) {
@@ -211,20 +220,27 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
             paginatedReleases = releaseService.refineSearch(name, sw360User, pageable);
         } else {
             if (sha1 != null && !sha1.isEmpty()) {
-                List<Release> sw360Releases = new ArrayList<>(searchReleasesBySha1(sha1, sw360User));
+                List<Release> releasesBySha1 = new ArrayList<>(searchReleasesBySha1(sha1, sw360User));
                 paginatedReleases = Collections.singletonMap(
-                        new PaginationData().setRowsPerPage(sw360Releases.size()).setDisplayStart(0)
-                                .setTotalRowCount(sw360Releases.size()),
-                        sw360Releases
+                        new PaginationData().setRowsPerPage(releasesBySha1.size()).setDisplayStart(0)
+                                .setTotalRowCount(releasesBySha1.size()),
+                        releasesBySha1
                 );
             } else if (isNewClearingWithSourceAvailable) {
                 paginatedReleases = releaseService.getAccessibleNewReleasesWithSrc(sw360User, pageable);
+            } else if (recentReleasesWithoutClearing) {
+                List<Release> recentReleases = new ArrayList<>(releaseService.getRecentReleasesWithoutClearing(sw360User));
+                paginationResult = restControllerHelper.createPaginationResult(
+                        request, pageable, recentReleases, SW360Constants.TYPE_RELEASE);
+                sw360Releases = new ArrayList<>(paginationResult.getResources());
             } else {
                 paginatedReleases = releaseService.searchReleaseByNamePaginated(name, pageable);
             }
         }
 
-        List<Release> sw360Releases = new ArrayList<>(paginatedReleases.values().iterator().next());
+        if (paginationResult == null) {
+            sw360Releases = new ArrayList<>(paginatedReleases.values().iterator().next());
+        }
 
         if (allDetails) {
             sw360Releases.parallelStream()
@@ -248,9 +264,10 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
             releaseService.setComponentDependentFieldsInRelease(sw360Releases, sw360User);
         }
 
-        PaginationResult<Release> paginationResult;
-        paginationResult = restControllerHelper.paginationResultFromPaginatedList(
-                request, pageable, Map.of(paginatedReleases.keySet().iterator().next(), sw360Releases));
+        if (paginationResult == null) {
+            paginationResult = restControllerHelper.paginationResultFromPaginatedList(
+                    request, pageable, Map.of(paginatedReleases.keySet().iterator().next(), sw360Releases));
+        }
 
         List<EntityModel<Release>> releaseResources = paginationResult.getResources()
                 .parallelStream()
@@ -566,6 +583,11 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         Release sw360Release = releaseService.getReleaseForUserById(id, user);
         String comment = releaseRequestMapper.extractModerationComment(reqBodyMap);
         Release updateRelease = releaseRequestMapper.setBackwardCompatibleFieldsInRelease(reqBodyMap);
+        if ((reqBodyMap.containsKey("mainLicenseIds") || reqBodyMap.containsKey("otherLicenseIds"))
+                && !isManualReleaseLicenseEditingEnabled()) {
+            updateRelease.unsetMainLicenseIds();
+            updateRelease.unsetOtherLicenseIds();
+        }
         if (CommonUtils.isNotNullEmptyOrWhitespace(comment)) {
             user.setCommentMadeDuringModerationRequest(comment);
         }
@@ -635,12 +657,12 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         }
         List<VulnerabilityDTO> actualVDto = vulnerabilityService.getVulnerabilitiesByReleaseId(releaseId, user);
         Set<String> externalIdsFromRequestDto = vulnerabilityState.getReleaseVulnerabilityRelationDTOs().stream().map(ReleaseVulnerabilityRelationDTO::getExternalId).collect(Collectors.toSet());
-        List<VulnerabilityDTO> actualVDtoFromRequest = vulnerabilityService.getVulnerabilityDTOByExternalId(externalIdsFromRequestDto, releaseId);
         Set<String> actualExternalId = actualVDto.stream().map(VulnerabilityDTO::getExternalId).collect(Collectors.toSet());
         Set<String> commonExtIds = Sets.intersection(actualExternalId, externalIdsFromRequestDto);
         if(CommonUtils.isNullOrEmptyCollection(commonExtIds) || commonExtIds.size() != externalIdsFromRequestDto.size()) {
             throw new HttpClientErrorException(HttpStatus.BAD_REQUEST, "External ID is not valid");
         }
+        List<VulnerabilityDTO> actualVDtoFromRequest = vulnerabilityService.getVulnerabilityDTOByExternalId(externalIdsFromRequestDto, releaseId);
 
         Map<String, ReleaseVulnerabilityRelation> releasemap = new HashMap<>();
         actualVDtoFromRequest.forEach(vulnerabilityDTO -> {
@@ -1517,21 +1539,23 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         Set<String> licenseIds = licensesInfoInRequestBody.get("mainLicenseIds");
         Set<String> otherLicenseIds = licensesInfoInRequestBody.get("otherLicenseIds");
 
-        if (!CommonUtils.isNullOrEmptyCollection(licenseIds)) {
-            if (sw360Release.isSetMainLicenseIds()) {
-                sw360Release.unsetMainLicenseIds();
+        if (isManualReleaseLicenseEditingEnabled()) {
+            if (!CommonUtils.isNullOrEmptyCollection(licenseIds)) {
+                if (sw360Release.isSetMainLicenseIds()) {
+                    sw360Release.unsetMainLicenseIds();
+                }
+                for (String licenseId : licenseIds) {
+                    sw360Release.addToMainLicenseIds(licenseId);
+                }
             }
-            for (String licenseId : licenseIds) {
-                sw360Release.addToMainLicenseIds(licenseId);
-            }
-        }
 
-        if (!CommonUtils.isNullOrEmptyCollection(otherLicenseIds)) {
-            if (sw360Release.isSetOtherLicenseIds()) {
-                sw360Release.unsetOtherLicenseIds();
-            }
-            for (String licenseId : otherLicenseIds) {
-                sw360Release.addToOtherLicenseIds(licenseId);
+            if (!CommonUtils.isNullOrEmptyCollection(otherLicenseIds)) {
+                if (sw360Release.isSetOtherLicenseIds()) {
+                    sw360Release.unsetOtherLicenseIds();
+                }
+                for (String licenseId : otherLicenseIds) {
+                    sw360Release.addToOtherLicenseIds(licenseId);
+                }
             }
         }
 
@@ -1541,6 +1565,11 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
             return new ResponseEntity<>(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
         }
         return new ResponseEntity<>(halRelease, HttpStatus.OK);
+    }
+
+    private boolean isManualReleaseLicenseEditingEnabled() throws TException {
+        Map<String, String> uiConfigs = sw360ConfigurationsService.getConfigForContainer(ConfigFor.UI_CONFIGURATION);
+        return Boolean.parseBoolean(uiConfigs.getOrDefault(UI_ENABLE_MANUAL_LICENSE_EDITING_ON_RELEASE_EDIT_PAGE, "true"));
     }
 
     @Operation(
