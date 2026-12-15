@@ -122,6 +122,7 @@ import static com.google.common.base.Strings.nullToEmpty;
 import static org.eclipse.sw360.datahandler.common.CommonUtils.getSortedMap;
 import static org.eclipse.sw360.datahandler.common.CommonUtils.isNullEmptyOrWhitespace;
 import static org.eclipse.sw360.datahandler.common.CommonUtils.nullToEmptyList;
+import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.DELETION_SANITY_CHECK_THRESHOLD;
 import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.IS_FORCE_UPDATE_ENABLED;
 import static org.eclipse.sw360.datahandler.common.WrappedException.wrapTException;
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
@@ -1041,6 +1042,12 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
         } else if (requestStatus == RequestStatus.DUPLICATE) {
             throw new HttpClientErrorException(HttpStatus.CONFLICT,
                     "A project with the same name and version already exists.");
+        } else if (requestStatus == RequestStatus.FAILED_SANITY_CHECK) {
+            int deletionSanityCheckThreshold = SW360Utils.readConfig(DELETION_SANITY_CHECK_THRESHOLD,
+                    SW360Constants.DEFAULT_DELETION_SANITY_CHECK_THRESHOLD);
+            throw new HttpClientErrorException(HttpStatus.CONFLICT,
+                    "Cannot unlink all linked releases/projects in a single request when there are more than " +
+                            deletionSanityCheckThreshold + " linked. Please unlink them incrementally.");
         } else if (requestStatus != RequestStatus.SENT_TO_MODERATOR && requestStatus != RequestStatus.SUCCESS) {
             throw new RuntimeException("sw360 project with name '" + project.getName() + " cannot be updated.");
         }
