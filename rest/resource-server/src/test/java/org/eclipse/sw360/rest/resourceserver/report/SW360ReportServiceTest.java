@@ -17,7 +17,9 @@ import org.eclipse.sw360.datahandler.thrift.RequestStatus;
 import org.eclipse.sw360.datahandler.thrift.RequestSummary;
 import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.Source;
+import org.eclipse.sw360.datahandler.thrift.ThriftClients;
 import org.eclipse.sw360.datahandler.thrift.attachments.*;
+import org.eclipse.sw360.datahandler.thrift.components.ComponentService;
 import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.datahandler.thrift.components.ReleaseLink;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfoFile;
@@ -35,20 +37,25 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
@@ -212,5 +219,101 @@ public class SW360ReportServiceTest {
 
         assertNotNull(exception.getWhy());
         assertTrue(exception.getWhy().contains("An error occurred while exporting xml SBOM for project: parentId"));
+    }
+
+    @Test
+    public void should_only_include_selected_attachments_of_project_own_releases_when_withSubProject_is_false() throws TException {
+        // Given: parent project has its own release "releaseA"; a saved selection exists
+        // for releaseA ("attA") AND, due to legacy storage under the top-level project id,
+        // a stale selection also exists for a sub-project release ("attB" on release1).
+        Map<String, ProjectReleaseRelationship> parentReleases = new HashMap<>();
+        parentReleases.put("releaseA", new ProjectReleaseRelationship(ReleaseRelationship.CONTAINED, MainlineState.MAINLINE));
+        parentProject.setReleaseIdToUsage(parentReleases);
+
+        AttachmentService.Iface attachmentClientMock = mock(AttachmentService.Iface.class);
+        sw360ReportService.attachmentClient = attachmentClientMock;
+
+        AttachmentUsage ownUsage = new AttachmentUsage(Source.releaseId("releaseA"), "attA", Source.projectId("parentId"))
+                .setUsageData(UsageData.sourcePackage(new SourcePackageUsage()));
+        AttachmentUsage subProjectUsage = new AttachmentUsage(Source.releaseId("release1"), "attB", Source.projectId("parentId"))
+                .setUsageData(UsageData.sourcePackage(new SourcePackageUsage()));
+
+        given(attachmentClientMock.getUsedAttachments(eq(Source.projectId("parentId")), eq(UsageData.sourcePackage(new SourcePackageUsage()))))
+                .willReturn(List.of(ownUsage, subProjectUsage));
+
+        // When: downloading without sub-projects
+        List<String> result = sw360ReportService.getAttachmentIdFromAttachmentUsages(parentProject, testUser, false);
+
+        // Then: only the attachment belonging to the project's own release is returned
+        assertEquals(List.of("attA"), result);
+    }
+
+    @Test
+    public void should_include_selected_attachments_from_subprojects_when_withSubProject_is_true() throws TException {
+        // Given: parent project has its own release "releaseA"; sub-project "subId" has "release1"
+        Map<String, ProjectReleaseRelationship> parentReleases = new HashMap<>();
+        parentReleases.put("releaseA", new ProjectReleaseRelationship(ReleaseRelationship.CONTAINED, MainlineState.MAINLINE));
+        parentProject.setReleaseIdToUsage(parentReleases);
+
+        AttachmentService.Iface attachmentClientMock = mock(AttachmentService.Iface.class);
+        sw360ReportService.attachmentClient = attachmentClientMock;
+
+        AttachmentUsage ownUsage = new AttachmentUsage(Source.releaseId("releaseA"), "attA", Source.projectId("parentId"))
+                .setUsageData(UsageData.sourcePackage(new SourcePackageUsage()));
+        AttachmentUsage subProjectUsage = new AttachmentUsage(Source.releaseId("release1"), "attB", Source.projectId("parentId"))
+                .setUsageData(UsageData.sourcePackage(new SourcePackageUsage()));
+
+        given(attachmentClientMock.getUsedAttachments(eq(Source.projectId("parentId")), eq(UsageData.sourcePackage(new SourcePackageUsage()))))
+                .willReturn(List.of(ownUsage, subProjectUsage));
+
+        given(projectService.getProjectForUserById(eq("subId"), any())).willReturn(subProject);
+
+        ProjectLink subProjectLink = new ProjectLink();
+        subProjectLink.setId("subId");
+
+        ProjectService.Iface projectClientMock = mock(ProjectService.Iface.class);
+        given(projectClientMock.getLinkedProjectsOfProject(eq(parentProject), eq(true), eq(testUser)))
+                .willReturn(List.of(subProjectLink));
+
+        List<String> result;
+        try (MockedStatic<ThriftClients> clients = mockStatic(ThriftClients.class)) {
+            clients.when(ThriftClients::makeProjectClient).thenReturn(projectClientMock);
+
+            // When: downloading with sub-projects
+            result = sw360ReportService.getAttachmentIdFromAttachmentUsages(parentProject, testUser, true);
+        }
+
+        // Then: both the project's own and the sub-project's selected attachments are returned
+        assertEquals(Set.of("attA", "attB"), Set.copyOf(result));
+    }
+
+    @Test
+    public void should_fallback_to_all_source_attachments_when_no_usage_selected() throws TException {
+        // Given: parent project has a release with two SOURCE attachments, but no usage was ever saved
+        Map<String, ProjectReleaseRelationship> parentReleases = new HashMap<>();
+        parentReleases.put("releaseA", new ProjectReleaseRelationship(ReleaseRelationship.CONTAINED, MainlineState.MAINLINE));
+        parentProject.setReleaseIdToUsage(parentReleases);
+
+        AttachmentService.Iface attachmentClientMock = mock(AttachmentService.Iface.class);
+        sw360ReportService.attachmentClient = attachmentClientMock;
+        given(attachmentClientMock.getUsedAttachments(eq(Source.projectId("parentId")), eq(UsageData.sourcePackage(new SourcePackageUsage()))))
+                .willReturn(Collections.emptyList());
+
+        ComponentService.Iface componentClientMock = mock(ComponentService.Iface.class);
+        sw360ReportService.componentclient = componentClientMock;
+
+        Release release = new Release();
+        release.setId("releaseA");
+        release.setAttachments(Set.of(
+                new Attachment().setAttachmentContentId("src1").setAttachmentType(AttachmentType.SOURCE),
+                new Attachment().setAttachmentContentId("src2").setAttachmentType(AttachmentType.SOURCE_SELF)));
+        given(componentClientMock.getFullReleasesById(eq(parentReleases.keySet()), eq(testUser)))
+                .willReturn(List.of(release));
+
+        // When
+        List<String> result = sw360ReportService.getAttachmentIdFromAttachmentUsages(parentProject, testUser, false);
+
+        // Then: falls back to including every SOURCE/SOURCE_SELF attachment of the in-scope release
+        assertEquals(Set.of("src1", "src2"), Set.copyOf(result));
     }
 }

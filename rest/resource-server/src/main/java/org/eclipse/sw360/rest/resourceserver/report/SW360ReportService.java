@@ -489,36 +489,58 @@ public class SW360ReportService {
     }
 
     public List<String> getAttachmentIdFromAttachmentUsages(Project sw360Project, User sw360User, boolean withSubProject) {
-        final Set<String> attachmentIds = new HashSet<>();
+        // Attachment usage selections made on the "Attachment Usage" page are always persisted
+        // with usedBy = Source.projectId(<top-level project id>) - see
+        // Sw360ProjectService#parseAttachmentUsageFromString - even for releases that belong to
+        // linked sub-projects. So all usages must be looked up once, scoped to the top-level
+        // project, and then restricted to only the releases that are actually in scope for this
+        // download (the project's own releases, plus sub-project releases only when
+        // withSubProject is true). Without this restriction, sub-project selections would leak
+        // into a "this project only" download and vice-versa.
         final Set<Project> projects = new HashSet<>(List.of(sw360Project));
         if (withSubProject) {
             final Collection<ProjectLink> linkedProjects = SW360Utils.getLinkedProjectsAsFlatList(sw360Project, true, log, sw360User);
             projects.addAll(linkedProjects.stream().map(link -> wrapTException(() -> projectService.getProjectForUserById(link.getId(), sw360User))).toList());
         }
+
+        Set<String> eligibleReleaseIds = projects.stream()
+                .map(Project::getReleaseIdToUsage)
+                .filter(Objects::nonNull)
+                .flatMap(releaseUsage -> releaseUsage.keySet().stream())
+                .collect(Collectors.toSet());
+
+        try {
+            List<AttachmentUsage> attachmentSourceUsages = attachmentClient.getUsedAttachments(
+                    Source.projectId(sw360Project.getId()), UsageData.sourcePackage(new SourcePackageUsage()));
+            List<String> selectedAttachmentIds = attachmentSourceUsages.stream()
+                    .filter(usage -> usage.getOwner() != null && usage.getOwner().isSetReleaseId()
+                            && eligibleReleaseIds.contains(usage.getOwner().getReleaseId()))
+                    .map(AttachmentUsage::getAttachmentContentId)
+                    .distinct()
+                    .toList();
+            if (!selectedAttachmentIds.isEmpty()) {
+                return selectedAttachmentIds;
+            }
+        } catch (TException ignored) {
+        }
+
+        // No explicit selection was ever made for the releases in scope: fall back to the
+        // legacy behaviour of including every SOURCE/SOURCE_SELF attachment for those releases.
+        final Set<String> attachmentIds = new HashSet<>();
         for (Project project : projects) {
+            Map<String, ProjectReleaseRelationship> releaseUsage = project.getReleaseIdToUsage();
             try {
-                List<AttachmentUsage> attachmentSourceUsages = attachmentClient.getUsedAttachments(Source.projectId(project.getId()),
-                        UsageData.sourcePackage(new SourcePackageUsage()));
-                List<String> currentProjAttachments = attachmentSourceUsages.stream().map(AttachmentUsage::getAttachmentContentId).toList();
-                if (! currentProjAttachments.isEmpty()) {
-                    attachmentIds.addAll(currentProjAttachments);
-                    continue;
-                }
-                Map<String, ProjectReleaseRelationship> releaseUsage = project.getReleaseIdToUsage();
-                try {
-                    List<Release> releases = componentclient.getFullReleasesById(releaseUsage.keySet(), sw360User);
-                    releases.forEach(release -> {
-                        Set<Attachment> attachments = release.getAttachments();
-                        if (attachments != null) {
-                            attachments.forEach(attachment -> {
-                                if (attachment.getAttachmentType() == AttachmentType.SOURCE || attachment.getAttachmentType() == AttachmentType.SOURCE_SELF) {
-                                    attachmentIds.add(attachment.getAttachmentContentId());
-                                }
-                            });
-                        }
-                    });
-                } catch (TException ignored) {
-                }
+                List<Release> releases = componentclient.getFullReleasesById(releaseUsage.keySet(), sw360User);
+                releases.forEach(release -> {
+                    Set<Attachment> attachments = release.getAttachments();
+                    if (attachments != null) {
+                        attachments.forEach(attachment -> {
+                            if (attachment.getAttachmentType() == AttachmentType.SOURCE || attachment.getAttachmentType() == AttachmentType.SOURCE_SELF) {
+                                attachmentIds.add(attachment.getAttachmentContentId());
+                            }
+                        });
+                    }
+                });
             } catch (TException ignored) {
             }
         }
