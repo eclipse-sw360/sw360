@@ -9,6 +9,7 @@
  */
 package org.eclipse.sw360.datahandler.couchdb;
 
+import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.common.Duration;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentContent;
 
@@ -30,15 +31,31 @@ public class AttachmentContentDownloader {
      * @todo setup DI and move timeout to a member
      */
     public InputStream download(AttachmentContent attachmentContent, Duration timeout) throws IOException, URISyntaxException {
-        int millisTimeout = ((Number) timeout.toMillis()).intValue();
+        if (attachmentContent == null || !CommonUtils.isValidUrl(attachmentContent.getRemoteUrl())) {
+            throw new IOException("Invalid or unsupported remote URL for attachment download");
+        }
+        int millisTimeout = clampTimeoutMillis(timeout);
 
         URL remoteURL = new URI(attachmentContent.getRemoteUrl()).toURL();
         URLConnection urlConnection = remoteURL.openConnection();
 
         urlConnection.setConnectTimeout(millisTimeout);
         urlConnection.setReadTimeout(millisTimeout);
+        urlConnection.setAllowUserInteraction(false);
+        urlConnection.setUseCaches(false);
 
         InputStream downloadStream = urlConnection.getInputStream();
         return new BufferedInputStream(downloadStream);
+    }
+
+    private static int clampTimeoutMillis(Duration timeout) {
+        if (timeout == null) {
+            return 0;
+        }
+        long millis = timeout.toMillis();
+        if (millis <= 0L) {
+            return 0;
+        }
+        return millis > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) millis;
     }
 }
