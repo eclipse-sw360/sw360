@@ -119,7 +119,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.client.HttpClientErrorException;
 import static com.google.common.base.Strings.nullToEmpty;
 import static org.eclipse.sw360.datahandler.common.CommonUtils.getSortedMap;
-import static org.eclipse.sw360.datahandler.common.CommonUtils.isNullEmptyOrWhitespace;
 import static org.eclipse.sw360.datahandler.common.CommonUtils.nullToEmptyList;
 import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.IS_FORCE_UPDATE_ENABLED;
 import static org.eclipse.sw360.datahandler.common.WrappedException.wrapTException;
@@ -997,15 +996,6 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
         String cyclicLinkedProjectPath = null;
         rch.checkForCyclicOrInvalidDependencies(sw360ProjectClient, project, sw360User);
 
-        // TODO: Move this logic to backend
-        if (project.getReleaseIdToUsage() != null) {
-            for (String releaseId : project.getReleaseIdToUsage().keySet()) {
-                if (isNullEmptyOrWhitespace(releaseId)) {
-                    throw new BadRequestClientException("Release Id can't be empty");
-                }
-            }
-        }
-
         if (project.getVendor() != null && project.getVendorId() == null) {
             project.setVendorId(project.getVendor().getId());
         }
@@ -1695,14 +1685,6 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
         rch.checkForCyclicOrInvalidDependencies(sw360ProjectClient, project, sw360User);
 
         verifyIfAttachmentsExist(projectId, sw360User, project);
-        // TODO: Move this logic to backend
-        if (project.getReleaseIdToUsage() != null) {
-            for (String releaseId : project.getReleaseIdToUsage().keySet()) {
-                if (isNullEmptyOrWhitespace(releaseId)) {
-                    throw new BadRequestClientException("Release Id can't be empty");
-                }
-            }
-        }
 
         if (project.getVendor() != null && project.getVendorId() == null) {
             project.setVendorId(project.getVendor().getId());
