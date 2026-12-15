@@ -26,6 +26,7 @@ import java.util.List;
 
 import static org.eclipse.sw360.licenseinfo.TestHelper.makeAttachment;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class LicenseInfoParserTest {
 
@@ -61,7 +62,7 @@ public class LicenseInfoParserTest {
                                                 .setAttachments(Collections.singleton(
                                                         new Attachment().setAttachmentContentId(attachment.getAttachmentContentId())))));
                     } catch (TException e) {
-                        e.printStackTrace();
+                        fail("isApplicableTo() threw an unexpected TException: " + e.getMessage());
                     }
                 }));
     }
