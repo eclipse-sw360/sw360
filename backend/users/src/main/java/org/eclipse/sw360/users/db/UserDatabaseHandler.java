@@ -168,7 +168,9 @@ public class UserDatabaseHandler {
         List<String> listFileFail = new ArrayList<>();
         RequestSummary requestSummary = new RequestSummary().setTotalAffectedElements(0).setMessage("");
         DepartmentConfigDTO configDTO = readFileDepartmentConfig.readFileJson();
-        String pathFolderLog = configDTO.getPathFolderLog();
+        String pathFolderLog = configDTO != null && configDTO.getPathFolderLog() != null
+                ? configDTO.getPathFolderLog()
+                : "";
         Map<String, List<String>> mapArrayList = new HashMap<>();
         if (!IMPORT_DEPARTMENT_STATUS.compareAndSet(false, true)) {
             return requestSummary.setRequestStatus(RequestStatus.PROCESSING);

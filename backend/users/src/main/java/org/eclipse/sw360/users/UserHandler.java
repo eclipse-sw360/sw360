@@ -15,7 +15,6 @@ import static org.eclipse.sw360.datahandler.common.SW360Assert.assertUser;
 import com.ibm.cloud.cloudant.v1.Cloudant;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Paths;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -256,12 +255,12 @@ public class UserHandler implements UserService.Iface {
     @Override
     public List<String> getLogFileContentByName(String fileName) throws SW360Exception {
         DepartmentConfigDTO configDTO = readFileDepartmentConfig.readFileJson();
-        if (configDTO != null && configDTO.getPathFolderLog().length() > 0) {
+        if (configDTO != null && configDTO.getPathFolderLog() != null && !configDTO.getPathFolderLog().isEmpty()) {
             String logFolderPath = configDTO.getPathFolderLog();
             File theDir = new File(logFolderPath);
             if (!theDir.exists())
                 theDir.mkdirs();
-            String logFilePath = Paths.get(logFolderPath, fileName + EXTENSION).toString();
+            String logFilePath = FileUtil.resolveLogFilePath(logFolderPath, fileName).toString();
             return FileUtil.readFileLog(logFilePath);
         }
         return Collections.emptyList();
