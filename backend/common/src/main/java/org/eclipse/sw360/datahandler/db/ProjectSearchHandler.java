@@ -66,6 +66,7 @@ public class ProjectSearchHandler extends BaseNouveauSearchHandler<Project> {
      * </ul>
      */
     private static final List<IndexField> PROJECT_FIELDS = List.of(
+            IndexField.simple("baBl", "keyword"),
             IndexField.emptyAware("businessUnit", 2, 10),
             IndexField.emptyAwareLiteral("tag", 2, 10),
             IndexField.standard("name"),

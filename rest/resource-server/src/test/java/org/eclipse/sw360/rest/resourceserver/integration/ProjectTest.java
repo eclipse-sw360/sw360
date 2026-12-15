@@ -14,12 +14,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.thrift.TException;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
+import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.thrift.Visibility;
 import org.eclipse.sw360.datahandler.thrift.PaginationData;
 import org.eclipse.sw360.datahandler.thrift.MainlineState;
 import org.eclipse.sw360.datahandler.thrift.RequestStatus;
 import org.eclipse.sw360.datahandler.thrift.ProjectReleaseRelationship;
 import org.eclipse.sw360.datahandler.thrift.ReleaseRelationship;
+import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.Source;
 import org.eclipse.sw360.datahandler.thrift.ObligationStatus;
 import org.eclipse.sw360.datahandler.thrift.RequestSummary;
@@ -37,6 +39,7 @@ import org.eclipse.sw360.datahandler.thrift.components.ClearingState;
 import org.eclipse.sw360.datahandler.thrift.packages.Package;
 import org.eclipse.sw360.datahandler.thrift.packages.PackageManager;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
+import org.eclipse.sw360.datahandler.thrift.projects.ProjectService;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectType;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectState;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectClearingState;
@@ -50,11 +53,14 @@ import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.eclipse.sw360.datahandler.thrift.vulnerabilities.VulnerabilityDTO;
 import org.eclipse.sw360.datahandler.thrift.vulnerabilities.VulnerabilityRatingForProject;
 import org.eclipse.sw360.rest.resourceserver.TestHelper;
+import org.eclipse.sw360.rest.resourceserver.core.RestControllerHelper;
 import org.eclipse.sw360.rest.resourceserver.project.Sw360ProjectService;
 import org.eclipse.sw360.datahandler.thrift.licenses.License;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -69,6 +75,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 
@@ -87,6 +94,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.UI_PROJECT_BA_BL;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -95,6 +103,10 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
 
 public class ProjectTest extends TestIntegrationBase {
 
@@ -331,6 +343,89 @@ public class ProjectTest extends TestIntegrationBase {
     }
 
     // ========== CORE PROJECT OPERATIONS ==========
+
+    @Test
+    public void should_return_ba_bl_validation_error_as_bad_request() throws Exception {
+        ProjectService.Iface client = mock(ProjectService.Iface.class);
+        Sw360ProjectService service = spy(new Sw360ProjectService(mock(RestControllerHelper.class)));
+        doReturn(client).when(service).getThriftProjectClient();
+        given(projectServiceMock.createProject(any(), any())).willAnswer(invocation -> {
+            // Static mocks are thread-local, so configure them on the HTTP request thread.
+            try (MockedStatic<SW360Utils> config = mockStatic(SW360Utils.class)) {
+                config.when(() -> SW360Utils.getConfigByKey(UI_PROJECT_BA_BL)).thenReturn("[\"Current\"]");
+                return service.createProject(invocation.getArgument(0), invocation.getArgument(1));
+            }
+        });
+        for (String baBl : new String[] {null, "", " ", "Unknown"}) {
+            setupMockerUser();
+            Map<String, Object> body = new HashMap<>(Map.of("name", "BA BL validation"));
+            if (baBl != null) {
+                body.put("baBl", baBl);
+            }
+            ResponseEntity<String> response = new TestRestTemplate().exchange(
+                    "http://localhost:" + port + "/api/projects", HttpMethod.POST,
+                    new HttpEntity<>(body, getHeaders(port)), String.class);
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertTrue(response.getBody().contains(baBl == null || baBl.isBlank()
+                    ? "BA BL is required" : "BA BL must be one of the currently configured options"));
+        }
+        verify(client, never()).addProject(any(), any());
+    }
+
+    @Test
+    public void should_return_ba_bl_patch_validation_error_before_thrift_write() throws Exception {
+        ProjectService.Iface client = mock(ProjectService.Iface.class);
+        Sw360ProjectService service = spy(new Sw360ProjectService(mock(RestControllerHelper.class)));
+        doReturn(client).when(service).getThriftProjectClient();
+        given(client.getProjectById(anyString(), any())).willReturn(project1.deepCopy().setBaBl("Current"));
+        given(projectServiceMock.updateProject(any(), any())).willAnswer(invocation -> {
+            try (MockedStatic<SW360Utils> config = mockStatic(SW360Utils.class)) {
+                config.when(() -> SW360Utils.getConfigByKey(UI_PROJECT_BA_BL)).thenReturn("[\"Current\"]");
+                return service.updateProject(invocation.getArgument(0), invocation.getArgument(1));
+            }
+        });
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/projects/p001", HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("baBl", "Unknown"), getHeaders(port)), String.class);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertTrue(response.getBody().contains("BA BL must be one of the currently configured options"));
+        verify(client, never()).updateProject(any(), any());
+        verify(client, never()).updateProjectWithForceFlag(any(), any(), anyBoolean());
+    }
+
+    @Test
+    public void should_distinguish_ba_bl_configuration_failure() throws Exception {
+        ProjectService.Iface thriftClient = mock(ProjectService.Iface.class);
+        Sw360ProjectService service = spy(new Sw360ProjectService(mock(RestControllerHelper.class)));
+        doReturn(thriftClient).when(service).getThriftProjectClient();
+        given(projectServiceMock.createProject(any(), any())).willAnswer(invocation -> {
+            try (MockedStatic<SW360Utils> config = mockStatic(SW360Utils.class)) {
+                config.when(() -> SW360Utils.getConfigByKey(UI_PROJECT_BA_BL)).thenThrow(
+                        new SW360Exception("Configuration service unavailable"));
+                return service.createProject(invocation.getArgument(0), invocation.getArgument(1));
+            }
+        });
+        TestRestTemplate client = new TestRestTemplate(new RestTemplateBuilder()
+                .requestFactory(SimpleClientHttpRequestFactory.class));
+        ResponseEntity<String> response = client.exchange(
+                "http://localhost:" + port + "/api/projects", HttpMethod.POST,
+                new HttpEntity<>(Map.of("name", "BA BL configuration", "baBl", "Current"), getHeaders(port)), String.class);
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, response.getStatusCode());
+        assertTrue(response.getBody().contains("BA BL configuration is unavailable or invalid"));
+        verify(thriftClient, never()).addProject(any(), any());
+    }
+
+    @Test
+    public void should_serialize_ba_bl_without_thrift_helpers() throws Exception {
+        project1.setBaBl("SHS DI DnA");
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/projects/p001", HttpMethod.GET,
+                new HttpEntity<>(null, getHeaders(port)), String.class);
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals("SHS DI DnA", new ObjectMapper().readTree(response.getBody()).path("baBl").asText());
+        assertFalse(response.getBody().contains("baBlIsSet"));
+        assertFalse(response.getBody().contains("setBaBl"));
+    }
 
     @Test
     public void should_get_all_projects() throws IOException {
@@ -1606,10 +1701,33 @@ public class ProjectTest extends TestIntegrationBase {
     // ========== IMPORT/EXPORT ==========
 
     @Test
+    public void should_reject_sbom_without_ba_bl_before_uploading() throws Exception {
+        given(projectServiceMock.validateBaBl(null)).willThrow(new SW360Exception(
+                "BA BL is required. Select a configured BA BL option.").setErrorCode(400));
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", new ByteArrayResource("{}".getBytes()) {
+            @Override
+            public String getFilename() {
+                return "test.json";
+            }
+        });
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/projects/import/SBOM?type=CycloneDX", HttpMethod.POST,
+                new HttpEntity<>(body, headers), String.class);
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertTrue(response.getBody().contains("BA BL is required"));
+        verify(attachmentServiceMock, never()).uploadAttachment(any(), any(), any());
+    }
+
+    @Test
     public void should_import_spdx() throws IOException, TException {
         given(this.attachmentServiceMock.isValidSbomFile(any(), eq("SPDX"))).willReturn(true);
         given(this.attachmentServiceMock.uploadAttachment(any(), any(), any())).willReturn(attachment1);
-        given(this.projectServiceMock.importSPDX(any(), any())).willReturn(new RequestSummary().setRequestStatus(RequestStatus.SUCCESS).setMessage(project1.getId()));
+        given(this.projectServiceMock.validateBaBl("Test BA BL")).willReturn("Test BA BL");
+        given(this.projectServiceMock.importProjectSbom(any(), any(), eq("SPDX"), eq("Test BA BL")))
+                .willReturn(new RequestSummary().setRequestStatus(RequestStatus.SUCCESS).setMessage(project1.getId()));
         given(this.projectServiceMock.getProjectForUserById(eq(project1.getId()), any())).willReturn(project1);
 
         HttpHeaders headers = getHeaders(port);
@@ -1625,7 +1743,7 @@ public class ProjectTest extends TestIntegrationBase {
         });
 
         ResponseEntity<String> response =
-                new TestRestTemplate().exchange("http://localhost:" + port + "/api/projects/import/SBOM?type=SPDX",
+                new TestRestTemplate().exchange("http://localhost:" + port + "/api/projects/import/SBOM?type=SPDX&baBl=Test BA BL",
                         HttpMethod.POST,
                         new HttpEntity<>(body, headers),
                         String.class);
@@ -1636,7 +1754,9 @@ public class ProjectTest extends TestIntegrationBase {
     public void should_import_cyclonedx() throws IOException, TException {
         given(this.attachmentServiceMock.isValidSbomFile(any(), eq("CycloneDX"))).willReturn(true);
         given(this.attachmentServiceMock.uploadAttachment(any(), any(), any())).willReturn(attachment1);
-        given(this.projectServiceMock.importCycloneDX(any(), any(), any(), anyBoolean())).willReturn(new RequestSummary().setRequestStatus(RequestStatus.SUCCESS).setMessage("{\"projectId\":\"" + project1.getId() + "\"}"));
+        given(this.projectServiceMock.validateBaBl("Test BA BL")).willReturn("Test BA BL");
+        given(this.projectServiceMock.importProjectSbom(any(), any(), eq("CycloneDX"), eq("Test BA BL")))
+                .willReturn(new RequestSummary().setRequestStatus(RequestStatus.SUCCESS).setMessage("{\"projectId\":\"" + project1.getId() + "\"}"));
         given(this.projectServiceMock.getProjectForUserById(eq(project1.getId()), any())).willReturn(project1);
 
         HttpHeaders headers = getHeaders(port);
@@ -1652,7 +1772,7 @@ public class ProjectTest extends TestIntegrationBase {
         });
 
         ResponseEntity<String> response =
-                new TestRestTemplate().exchange("http://localhost:" + port + "/api/projects/import/SBOM?type=CycloneDX",
+                new TestRestTemplate().exchange("http://localhost:" + port + "/api/projects/import/SBOM?type=CycloneDX&baBl=Test BA BL",
                         HttpMethod.POST,
                         new HttpEntity<>(body, headers),
                         String.class);

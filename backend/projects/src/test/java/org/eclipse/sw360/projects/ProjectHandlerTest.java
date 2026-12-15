@@ -14,6 +14,7 @@ import com.google.common.collect.ImmutableMap;
 import org.eclipse.sw360.datahandler.TestUtils;
 import org.eclipse.sw360.datahandler.cloudantclient.DatabaseConnectorCloudant;
 import org.eclipse.sw360.datahandler.common.DatabaseSettingsTest;
+import org.eclipse.sw360.datahandler.common.SW360ConfigKeys;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.db.AttachmentDatabaseHandler;
 import org.eclipse.sw360.datahandler.db.ComponentDatabaseHandler;
@@ -22,7 +23,9 @@ import org.eclipse.sw360.datahandler.db.ProjectDatabaseHandler;
 import org.eclipse.sw360.datahandler.entitlement.ProjectModerator;
 import org.eclipse.sw360.datahandler.thrift.RequestStatus;
 import org.eclipse.sw360.datahandler.thrift.SW360Exception;
+import org.eclipse.sw360.datahandler.thrift.ThriftClients;
 import org.eclipse.sw360.datahandler.thrift.Visibility;
+import org.eclipse.sw360.datahandler.thrift.configurations.SW360ConfigsService;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectProjectRelationship;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectRelationship;
@@ -30,6 +33,7 @@ import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import java.util.ArrayList;
@@ -158,7 +162,13 @@ public class ProjectHandlerTest {
         Project project4 = new Project();
         project4.setName("Project4").setBusinessUnit("AB CD FE").setVisbility(Visibility.BUISNESSUNIT_AND_MODERATORS);
 
-        String id = handler.addProject(project4, user2).getId();
+        SW360ConfigsService.Iface config = Mockito.mock(SW360ConfigsService.Iface.class);
+        Mockito.when(config.getConfigByKey(SW360ConfigKeys.UI_PROJECT_BA_BL)).thenReturn("[]");
+        String id;
+        try (MockedStatic<ThriftClients> clients = Mockito.mockStatic(ThriftClients.class, Mockito.CALLS_REAL_METHODS)) {
+            clients.when(ThriftClients::makeSW360ConfigsClient).thenReturn(config);
+            id = handler.addProject(project4, user2).getId();
+        }
 
         Project projectActual = handler.getProjectById(id, user2);
         assertEquals("Project4", projectActual.getName());

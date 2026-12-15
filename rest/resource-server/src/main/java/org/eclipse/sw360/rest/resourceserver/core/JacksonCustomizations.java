@@ -371,6 +371,8 @@ public class JacksonCustomizations {
                 "externalUrlsIsSet",
                 "releaseRelationNetworkIsSet",
                 "domainIsSet",
+                "setBaBl",
+                "baBlIsSet",
                 "stateIsSet",
                 "createdByIsSet",
                 "createdOnIsSet",
@@ -2820,7 +2822,9 @@ public class JacksonCustomizations {
                 "setVendorId",
                 "setDependencyNetwork",
                 "dependencyNetworkSize",
-                "dependencyNetworkIterator"
+                "dependencyNetworkIterator",
+                "setBaBl",
+                "baBlIsSet"
         })
         public abstract static class ProjectDTOMixin extends ProjectDTO {
             @Override
@@ -2941,7 +2945,7 @@ public class JacksonCustomizations {
         })
         abstract static class ProjectLinkMixin extends ProjectLink {}
 
-	@JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
         @JsonIgnoreProperties(value = {
                 "setId",
                 "setName",

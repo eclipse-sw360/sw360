@@ -68,6 +68,5 @@ service ProjectImportService {
    *  imports projects from external source specified by `projectIds` with credentials `tokenCred` and set user as creating
    *  user in SW360
    **/
-   ImportStatus importData(1: list<string> projectIds, 2: User user, 3: TokenCredentials tokenCred);
+   ImportStatus importData(1: list<string> projectIds, 2: User user, 3: TokenCredentials tokenCred, 4: string baBl) throws (1: sw360.SW360Exception exp);
 }
-

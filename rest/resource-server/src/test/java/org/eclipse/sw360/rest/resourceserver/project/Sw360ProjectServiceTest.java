@@ -12,6 +12,11 @@ package org.eclipse.sw360.rest.resourceserver.project;
 import org.apache.thrift.TException;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
+import org.eclipse.sw360.datahandler.common.SW360Utils;
+import org.eclipse.sw360.datahandler.thrift.AddDocumentRequestStatus;
+import org.eclipse.sw360.datahandler.thrift.AddDocumentRequestSummary;
+import org.eclipse.sw360.datahandler.thrift.RequestStatus;
+import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.Source;
 import org.eclipse.sw360.datahandler.thrift.ThriftClients;
 import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
@@ -21,11 +26,14 @@ import org.eclipse.sw360.datahandler.thrift.attachments.LicenseInfoUsage;
 import org.eclipse.sw360.datahandler.thrift.attachments.SourcePackageUsage;
 import org.eclipse.sw360.datahandler.thrift.attachments.UsageData;
 import org.eclipse.sw360.datahandler.thrift.components.Release;
+import org.eclipse.sw360.datahandler.thrift.projects.Project;
+import org.eclipse.sw360.datahandler.thrift.projects.ProjectService;
 import org.eclipse.sw360.rest.resourceserver.core.RestControllerHelper;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentType;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -35,6 +43,13 @@ import java.util.Map;
 import java.util.Set;
 import org.mockito.MockedStatic;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.IS_FORCE_UPDATE_ENABLED;
+import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.UI_PROJECT_BA_BL;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.Mockito.doReturn;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -54,6 +69,120 @@ public class Sw360ProjectServiceTest {
     @BeforeEach
     public void setUp() {
         projectService = spy(new Sw360ProjectService(mock(RestControllerHelper.class)));
+    }
+
+    @Test
+    void shouldNormalizeBaBlBeforeCreatingProject() throws Exception {
+        ProjectService.Iface client = mock(ProjectService.Iface.class);
+        doReturn(client).when(projectService).getThriftProjectClient();
+        User user = new User().setEmail("test@example.org");
+        Project project = new Project("Example").setBaBl(" Current ");
+        when(client.addProject(project, user)).thenReturn(new AddDocumentRequestSummary()
+                .setRequestStatus(AddDocumentRequestStatus.SUCCESS).setId("project"));
+
+        try (MockedStatic<SW360Utils> config = mockStatic(SW360Utils.class)) {
+            config.when(() -> SW360Utils.getConfigByKey(UI_PROJECT_BA_BL)).thenReturn("[\"Current\"]");
+            assertThat(projectService.createProject(project, user).getBaBl()).isEqualTo("Current");
+            verify(client).addProject(project, user);
+        }
+    }
+
+    @Test
+    void shouldAllowCreationWithoutBaBlWhenDisabled() throws Exception {
+        ProjectService.Iface client = mock(ProjectService.Iface.class);
+        doReturn(client).when(projectService).getThriftProjectClient();
+        User user = new User().setEmail("test@example.org");
+        Project project = new Project("Example");
+        when(client.addProject(project, user)).thenReturn(new AddDocumentRequestSummary()
+                .setRequestStatus(AddDocumentRequestStatus.SUCCESS).setId("project"));
+
+        try (MockedStatic<SW360Utils> config = mockStatic(SW360Utils.class)) {
+            config.when(() -> SW360Utils.getConfigByKey(UI_PROJECT_BA_BL)).thenReturn("[]");
+            assertThat(projectService.createProject(project, user).getBaBl()).isNull();
+            verify(client).addProject(project, user);
+        }
+    }
+
+    @Test
+    void shouldRejectInvalidBaBlBeforeNormalOrForcedUpdate() throws Exception {
+        ProjectService.Iface client = mock(ProjectService.Iface.class);
+        doReturn(client).when(projectService).getThriftProjectClient();
+        User user = new User().setEmail("test@example.org");
+        Project original = new Project("Example").setId("project").setBaBl("Current");
+        when(client.getProjectById("project", user)).thenAnswer(invocation -> original.deepCopy());
+
+        try (MockedStatic<SW360Utils> config = mockStatic(SW360Utils.class)) {
+            config.when(() -> SW360Utils.getConfigByKey(UI_PROJECT_BA_BL)).thenReturn("[\"Current\"]");
+            for (boolean force : new boolean[] {false, true}) {
+                config.when(() -> SW360Utils.readConfig(IS_FORCE_UPDATE_ENABLED, false)).thenReturn(force);
+                for (String value : new String[] {"", " ", "Unknown"}) {
+                    assertThatThrownBy(() -> projectService.updateProject(original.deepCopy().setBaBl(value), user))
+                            .isInstanceOfSatisfying(SW360Exception.class, error -> {
+                                assertThat(error.getErrorCode()).isEqualTo(400);
+                                assertThat(error.getWhy()).contains("BA BL");
+                            });
+                }
+            }
+            verify(client, never()).updateProject(any(), any());
+            verify(client, never()).updateProjectWithForceFlag(any(), any(), anyBoolean());
+        }
+    }
+
+    @Test
+    void shouldValidateBaBlBeforeAttachmentUpdate() throws Exception {
+        ProjectService.Iface client = mock(ProjectService.Iface.class);
+        doReturn(client).when(projectService).getThriftProjectClient();
+        User user = new User().setEmail("test@example.org");
+        Project original = new Project("Example").setId("project").setBaBl("Current");
+        when(client.getProjectById("project", user)).thenReturn(original);
+
+        try (MockedStatic<SW360Utils> config = mockStatic(SW360Utils.class)) {
+            config.when(() -> SW360Utils.getConfigByKey(UI_PROJECT_BA_BL)).thenReturn("[\"Current\"]");
+            assertThatThrownBy(() -> projectService.updateProjectForAttachment(
+                    original.deepCopy().setBaBl("Unknown"), user, null, null, "project"))
+                    .isInstanceOfSatisfying(SW360Exception.class,
+                            error -> assertThat(error.getErrorCode()).isEqualTo(400));
+            verify(projectService, never()).verifyIfAttachmentsExist(any(), any(), any());
+            verify(client, never()).updateProject(any(), any());
+            verify(client, never()).updateProjectWithForceFlag(any(), any(), anyBoolean());
+        }
+    }
+
+    @Test
+    void shouldPreserveHistoricalBaBlOnUnrelatedUpdate() throws Exception {
+        ProjectService.Iface client = mock(ProjectService.Iface.class);
+        doReturn(client).when(projectService).getThriftProjectClient();
+        User user = new User().setEmail("test@example.org");
+        try (MockedStatic<SW360Utils> config = mockStatic(SW360Utils.class)) {
+            config.when(() -> SW360Utils.readConfig(IS_FORCE_UPDATE_ENABLED, false)).thenReturn(false);
+            for (String value : new String[] {null, "", "Retired"}) {
+                Project original = new Project("Example").setId("project").setBaBl(value);
+                when(client.getProjectById("project", user)).thenReturn(original);
+                Project updated = original.deepCopy().setDescription("Unrelated edit");
+                when(client.updateProject(updated, user)).thenReturn(RequestStatus.SUCCESS);
+                assertThat(projectService.updateProject(updated, user)).isEqualTo(RequestStatus.SUCCESS);
+                assertThat(updated.getBaBl()).isEqualTo(value);
+                verify(client).updateProject(updated, user);
+            }
+            config.verify(() -> SW360Utils.getConfigByKey(UI_PROJECT_BA_BL), never());
+        }
+    }
+
+    @Test
+    void shouldPreserveClosedProjectRestrictionAfterBaBlPrecheck() throws Exception {
+        ProjectService.Iface client = mock(ProjectService.Iface.class);
+        doReturn(client).when(projectService).getThriftProjectClient();
+        User user = new User().setEmail("test@example.org");
+        Project original = new Project("Example").setId("project").setBaBl("Retired");
+        when(client.getProjectById("project", user)).thenReturn(original);
+        when(client.updateProject(any(), any())).thenReturn(RequestStatus.CLOSED_UPDATE_NOT_ALLOWED);
+
+        try (MockedStatic<SW360Utils> config = mockStatic(SW360Utils.class)) {
+            config.when(() -> SW360Utils.readConfig(IS_FORCE_UPDATE_ENABLED, false)).thenReturn(false);
+            assertThatThrownBy(() -> projectService.updateProject(original.deepCopy().setDescription("Edit"), user))
+                    .isInstanceOf(AccessDeniedException.class)
+                    .hasMessage(Sw360ProjectService.CLOSED_PROJECT_UPDATE_NOT_ALLOWED_MESSAGE);
+        }
     }
 
     @Test

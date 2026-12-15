@@ -17,6 +17,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.eclipse.sw360.datahandler.cloudantclient.DatabaseConnectorCloudant;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
+import org.eclipse.sw360.datahandler.common.ProjectBaBl;
 import org.eclipse.sw360.datahandler.permissions.PermissionUtils;
 import org.eclipse.sw360.datahandler.thrift.ConfigContainer;
 import org.eclipse.sw360.datahandler.thrift.ConfigFor;
@@ -97,6 +98,8 @@ public class SW360ConfigsDatabaseHandler {
 
     private void loadToConfigsInMemForUi(ConfigContainer configContainer) {
         ImmutableMap<String, String> configMap = ImmutableMap.<String, String>builder()
+                .put(UI_PROJECT_BA_BL, getOrDefault(configContainer, UI_PROJECT_BA_BL, "[]"))
+                .put(UI_PROJECT_BA_BL_LEGACY_KEYS, getOrDefault(configContainer, UI_PROJECT_BA_BL_LEGACY_KEYS, "[]"))
                 .put(UI_CLEARING_TEAMS, getOrDefault(configContainer, UI_CLEARING_TEAMS, "[\"DEPT1\",\"DEPT2\",\"DEPT3\"]"))
                 .put(UI_CLEARING_TEAM_UNKNOWN_ENABLED, getOrDefault(configContainer, UI_CLEARING_TEAM_UNKNOWN_ENABLED, "false"))
                 .put(UI_COMPONENT_CATEGORIES, getOrDefault(configContainer, UI_COMPONENT_CATEGORIES, "[\"framework\",\"SDK\",\"big-data\",\"build-management\",\"cloud\",\"content\",\"database\",\"graphics\",\"http\",\"javaee\",\"library\",\"mail\",\"mobile\",\"network-client\",\"network-server\",\"osgi\",\"security\",\"testing\",\"virtual-machine\",\"web-framework\",\"xml\"]"))
@@ -193,6 +196,14 @@ public class SW360ConfigsDatabaseHandler {
 
     private boolean isConfigValid(String configKey, String configValue) {
         return switch (configKey) {
+            case UI_PROJECT_BA_BL, UI_PROJECT_BA_BL_LEGACY_KEYS -> {
+                try {
+                    ProjectBaBl.parseOptions(configValue);
+                    yield true;
+                } catch (IllegalArgumentException e) {
+                    yield false;
+                }
+            }
             // Validate boolean value
             case SPDX_DOCUMENT_ENABLED,
                  IS_COMPONENT_VISIBILITY_RESTRICTION_ENABLED,
@@ -273,7 +284,11 @@ public class SW360ConfigsDatabaseHandler {
                 updating = false;
                 throw new SW360Exception("Invalid config: [" + config.getKey() + " : " + config.getValue() + "]");
             }
-            existingConfigs.put(config.getKey(), Collections.singleton(config.getValue()));
+            String value = config.getValue();
+            if (UI_PROJECT_BA_BL.equals(config.getKey()) || UI_PROJECT_BA_BL_LEGACY_KEYS.equals(config.getKey())) {
+                value = new JSONArray(ProjectBaBl.parseOptions(value)).toString();
+            }
+            existingConfigs.put(config.getKey(), Collections.singleton(value));
         }
     }
 

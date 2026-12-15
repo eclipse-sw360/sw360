@@ -540,6 +540,8 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         given(this.projectServiceMock.getLicenseInfoHeaderText()).willReturn("Default License Info Header Text");
         given(this.projectServiceMock.importSPDX(any(),any())).willReturn(requestSummaryForSPDX);
+        given(this.projectServiceMock.importProjectSbom(any(), any(), eq("SPDX"), any())).willReturn(requestSummaryForSPDX);
+        given(this.projectServiceMock.importProjectSbom(any(), any(), eq("CycloneDX"), any())).willReturn(requestSummaryForCycloneDX);
         given(this.projectServiceMock.importCycloneDX(any(),any(),any(),anyBoolean())).willReturn(requestSummaryForCycloneDX);
         given(this.sw360ReportServiceMock.getDocumentName(any(), any(), any(), any())).willReturn(projectName);
         given(this.sw360ReportServiceMock.getProjectReportBuffer(any(), any(),any())).willReturn(ByteBuffer.allocate(10000));

@@ -35,6 +35,7 @@ public class ProjectExporter extends ExcelExporter<Project, ProjectHelper> {
 
     static {
         nameToDisplayName = new HashMap<>();
+        nameToDisplayName.put(BA_BL.getFieldName(), "BA BL");
         nameToDisplayName.put(ID.getFieldName(), "project ID");
         nameToDisplayName.put(NAME.getFieldName(), "project name");
         nameToDisplayName.put(STATE.getFieldName(), "project state");
@@ -69,6 +70,7 @@ public class ProjectExporter extends ExcelExporter<Project, ProjectHelper> {
     }
 
     private static final List<Project._Fields> PROJECT_REQUIRED_FIELDS = ImmutableList.<Project._Fields>builder()
+            .add(BA_BL)
             .add(NAME)
             .add(ID)
             .add(VERSION)

@@ -183,6 +183,7 @@ public class SW360ProjectClient extends SW360Client {
         paramMap.put(SW360Attributes.PROJECT_SEARCH_BY_NAME, params.getName());
         paramMap.put(SW360Attributes.PROJECT_SEARCH_BY_UNIT, params.getBusinessUnit());
         paramMap.put(SW360Attributes.PROJECT_SEARCH_BY_TAG, params.getTag());
+        paramMap.put("baBl", params.getBaBl());
         if (params.getType() != null) {
             paramMap.put(SW360Attributes.PROJECT_SEARCH_BY_TYPE, params.getType().name());
         }

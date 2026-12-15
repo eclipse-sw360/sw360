@@ -1023,6 +1023,7 @@ public class RestControllerHelper<T> {
         embeddedProject.setVersion(project.getVersion());
         embeddedProject.setVisbility(project.getVisbility());
         embeddedProject.setBusinessUnit(project.getBusinessUnit());
+        embeddedProject.setBaBl(project.getBaBl());
         embeddedProject.setEnableSvm(project.isEnableSvm());
         embeddedProject.setTag(project.getTag());
         embeddedProject.setType(null);

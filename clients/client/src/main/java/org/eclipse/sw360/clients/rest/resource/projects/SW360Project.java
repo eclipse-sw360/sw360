@@ -28,6 +28,7 @@ public final class SW360Project extends SW360HalResource<LinkObjects, SW360Proje
     private Map<String, String> externalIds;
     private String createdOn;
     private String businessUnit;
+    private String baBl;
     private String clearingTeam;
     private SW360Visibility visibility;
     private Map<String, SW360ProjectReleaseRelationship> releaseIdToUsage;
@@ -89,6 +90,16 @@ public final class SW360Project extends SW360HalResource<LinkObjects, SW360Proje
 
     public SW360Project setBusinessUnit(String businessUnit) {
         this.businessUnit = businessUnit;
+        return this;
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public String getBaBl() {
+        return baBl;
+    }
+
+    public SW360Project setBaBl(String baBl) {
+        this.baBl = baBl;
         return this;
     }
 
@@ -156,6 +167,7 @@ public final class SW360Project extends SW360HalResource<LinkObjects, SW360Proje
                 Objects.equals(externalIds, that.externalIds) &&
                 Objects.equals(createdOn, that.createdOn) &&
                 Objects.equals(businessUnit, that.businessUnit) &&
+                Objects.equals(baBl, that.baBl) &&
                 visibility == that.visibility &&
                 Objects.equals(releaseIdToUsage, that.releaseIdToUsage) &&
                 Objects.equals(clearingTeam, that.clearingTeam);
@@ -164,7 +176,7 @@ public final class SW360Project extends SW360HalResource<LinkObjects, SW360Proje
     @Override
     public int hashCode() {
         return Objects.hash(super.hashCode(), name, version, projectType, description, externalIds, createdOn,
-                businessUnit, visibility, releaseIdToUsage, clearingTeam);
+                businessUnit, baBl, visibility, releaseIdToUsage, clearingTeam);
     }
 
     @Override

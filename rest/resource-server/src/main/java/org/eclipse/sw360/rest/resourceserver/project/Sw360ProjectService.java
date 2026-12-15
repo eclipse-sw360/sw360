@@ -20,6 +20,7 @@ import org.apache.logging.log4j.Logger;
 import org.apache.thrift.TException;
 import org.apache.thrift.transport.TTransportException;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
+import org.eclipse.sw360.datahandler.common.ProjectBaBl;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.common.WrappedException.WrappedTException;
@@ -971,6 +972,8 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
     }
 
     public Project createProject(Project project, User sw360User) throws TException {
+        // Thrift project writes do not declare SW360Exception, so validate before crossing that boundary.
+        ProjectBaBl.validate(project, null);
         ProjectService.Iface sw360ProjectClient = getThriftProjectClient();
         rch.checkForCyclicOrInvalidDependencies(sw360ProjectClient, project, sw360User);
         AddDocumentRequestSummary documentRequestSummary = sw360ProjectClient.addProject(project, sw360User);
@@ -993,6 +996,7 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
     }
 
     public RequestStatus updateProject(Project project, User sw360User) throws TException {
+        ProjectBaBl.validate(project, getProjectForUserById(project.getId(), sw360User));
         ProjectService.Iface sw360ProjectClient = getThriftProjectClient();
         String cyclicLinkedProjectPath = null;
         rch.checkForCyclicOrInvalidDependencies(sw360ProjectClient, project, sw360User);
@@ -1521,6 +1525,15 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
         return sw360ProjectClient.importBomFromAttachmentContent(user, attachmentContentId);
     }
 
+    public String validateBaBl(String baBl) throws SW360Exception {
+        return ProjectBaBl.validateSelection(baBl);
+    }
+
+    public RequestSummary importProjectSbom(User user, String attachmentContentId, String format, String baBl)
+            throws TException {
+        return getThriftProjectClient().importProjectSbom(user, attachmentContentId, format, baBl);
+    }
+
     /**
      * Import CycloneDX SBOM using the method on the thrift client.
      *
@@ -1690,6 +1703,7 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
 
     public RequestStatus updateProjectForAttachment(Project project, User sw360User, HttpServletRequest request,
             HttpServletResponse response, String projectId) throws TException, IOException {
+        ProjectBaBl.validate(project, getProjectForUserById(project.getId(), sw360User));
         ProjectService.Iface sw360ProjectClient = getThriftProjectClient();
         String cyclicLinkedProjectPath = null;
         rch.checkForCyclicOrInvalidDependencies(sw360ProjectClient, project, sw360User);
