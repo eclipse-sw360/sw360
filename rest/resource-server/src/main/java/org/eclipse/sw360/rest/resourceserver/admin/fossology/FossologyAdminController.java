@@ -13,7 +13,6 @@ package org.eclipse.sw360.rest.resourceserver.admin.fossology;
 
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -175,13 +174,8 @@ public class FossologyAdminController implements RepresentationModelProcessor<Re
     )
     @GetMapping(value = FOSSOLOGY_URL + "/configData")
     public ResponseEntity<?> getConnectionConfigurationData()throws TException {
-        Map<String, Object> configData = new HashMap<>();
-        try {
-            User sw360User = restControllerHelper.getSw360UserFromAuthentication();
-            configData = sw360FossologyAdminServices.getConfig(sw360User);
-        } catch (Exception e) {
-            throw new TException(e.getMessage());
-        }
+                User sw360User = restControllerHelper.getSw360UserFromAuthentication();
+                Map<String, Object> configData = sw360FossologyAdminServices.getConfig(sw360User);
         return new ResponseEntity<>(configData, HttpStatus.OK);
     }
 }
