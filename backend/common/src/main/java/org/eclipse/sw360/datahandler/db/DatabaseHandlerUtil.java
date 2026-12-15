@@ -1086,42 +1086,60 @@ public class DatabaseHandlerUtil {
     }
 
     private static void configureLog4J(String outputpath, String liferayhome) {
-	        ConfigurationBuilder< BuiltConfiguration > builder = ConfigurationBuilderFactory.newConfigurationBuilder();
-	        builder.setStatusLevel(Level.WARN);
-	        builder.setConfigurationName("RollingBuilder");
-	        // create a console appender
-	        AppenderComponentBuilder appenderBuilder = builder.newAppender("Stdout", "Console").addAttribute("target",
-		    ConsoleAppender.Target.SYSTEM_OUT);
-	        appenderBuilder.add(builder.newLayout("PatternLayout")
-			.addAttribute("pattern", "%d [%t] %-5level: %msg%n%throwable"));
-	        builder.add(appenderBuilder);
-	        // create a rolling file appender
-	        LayoutComponentBuilder layoutBuilder = builder.newLayout("PatternLayout")
-	        .addAttribute("pattern", "%d [%t] %-5level: %msg%n");
-	        ComponentBuilder<?> triggeringPolicy = builder.newComponent("Policies")
-	        .addComponent(builder.newComponent("CronTriggeringPolicy").addAttribute("schedule", "0 0 0 * * ?"))
-	        .addComponent(builder.newComponent("SizeBasedTriggeringPolicy").addAttribute("size", "10M"));
-	        appenderBuilder = builder.newAppender("ChangeLogFile", "RollingFile")
-		    .addAttribute("fileName", liferayhome + outputpath +".log")
-		    .addAttribute("filePattern", liferayhome + outputpath + "-%d{MM-dd-yy}.log.gz")
-	        .add(layoutBuilder)
-	        .addComponent(triggeringPolicy);
-	        builder.add(appenderBuilder);
-	        // create the new logger sw360changelog
-	        builder.add( builder.newLogger("sw360changelog", Level.DEBUG)
-	        .add( builder.newAppenderRef("ChangeLogFile")));
-	        builder.add( builder.newRootLogger(Level.WARN)
-	       .add( builder.newAppenderRef("ChangeLogFile")));
-	       Configurator.reconfigure(builder.build());
+            ConfigurationBuilder< BuiltConfiguration > builder = ConfigurationBuilderFactory.newConfigurationBuilder();
+            builder.setStatusLevel(Level.WARN);
+            builder.setConfigurationName("RollingBuilder");
+            // create a console appender
+            AppenderComponentBuilder appenderBuilder = builder.newAppender("Stdout", "Console").addAttribute("target",
+            ConsoleAppender.Target.SYSTEM_OUT);
+            appenderBuilder.add(builder.newLayout("PatternLayout")
+            .addAttribute("pattern", "%d [%t] %-5level: %msg%n%throwable"));
+            builder.add(appenderBuilder);
+            // create a rolling file appender
+            LayoutComponentBuilder layoutBuilder = builder.newLayout("PatternLayout")
+            .addAttribute("pattern", "%d [%t] %-5level: %msg%n");
+            ComponentBuilder<?> triggeringPolicy = builder.newComponent("Policies")
+            .addComponent(builder.newComponent("CronTriggeringPolicy").addAttribute("schedule", "0 0 0 * * ?"))
+            .addComponent(builder.newComponent("SizeBasedTriggeringPolicy").addAttribute("size", "10M"));
+            appenderBuilder = builder.newAppender("ChangeLogFile", "RollingFile")
+            .addAttribute("fileName", liferayhome + outputpath +".log")
+            .addAttribute("filePattern", liferayhome + outputpath + "-%d{MM-dd-yy}.log.gz")
+            .add(layoutBuilder)
+            .addComponent(triggeringPolicy);
+            builder.add(appenderBuilder);
+            // create the new logger sw360changelog
+            builder.add( builder.newLogger("sw360changelog", Level.DEBUG)
+            .add( builder.newAppenderRef("ChangeLogFile")));
+            builder.add( builder.newRootLogger(Level.WARN)
+           .add( builder.newAppenderRef("ChangeLogFile")));
+           Configurator.reconfigure(builder.build());
        }
 
     public static File saveAsTempFile(InputStream inputStream, String prefix, String suffix) throws IOException {
         final File tempFile = File.createTempFile(prefix, suffix);
-        tempFile.deleteOnExit();
         // Set append to false, overwrite if file existed
         try (FileOutputStream outputStream = new FileOutputStream(tempFile, false)) {
             IOUtils.copy(inputStream, outputStream);
+        } catch (IOException | RuntimeException e) {
+            deleteTempFile(tempFile);
+            throw e;
         }
         return tempFile;
+    }
+
+    /**
+     * Deletes a temporary file deterministically in a best-effort manner.
+     * Callers should invoke this in a {@code finally} block rather than relying on
+     * {@link File#deleteOnExit()}, which leaks paths in JVM memory until shutdown.
+     */
+    public static void deleteTempFile(File file) {
+        if (file == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(file.toPath());
+        } catch (IOException e) {
+            log.warn("Failed to delete temporary file: {}", file.getAbsolutePath(), e);
+        }
     }
 }
