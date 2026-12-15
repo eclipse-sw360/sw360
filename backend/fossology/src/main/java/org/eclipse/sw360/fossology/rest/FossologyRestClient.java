@@ -23,7 +23,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
 import org.springframework.http.*;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
@@ -88,6 +87,7 @@ public class FossologyRestClient {
     private final ObjectMapper objectMapper;
 
     private final RestTemplate restTemplate;
+    private final FossologyAccessTokenProvider accessTokenProvider;
 
     private final String expectedVersionPrefix = "2.";
 
@@ -95,9 +95,8 @@ public class FossologyRestClient {
         this.objectMapper = objectMapper;
         this.restConfig = restConfig;
 
-        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        restTemplate.setRequestFactory(requestFactory);
         this.restTemplate = restTemplate;
+        this.accessTokenProvider = new FossologyAccessTokenProvider(restConfig, restTemplate);
     }
 
     /**
@@ -109,9 +108,7 @@ public class FossologyRestClient {
     public boolean checkConnection() {
         try {
             String baseUrl = restConfig.getV2BaseUrlWithSlash();
-            String token = restConfig.getAccessToken();
-
-            if (CommonUtils.isNullEmptyOrWhitespace(baseUrl) || CommonUtils.isNullEmptyOrWhitespace(token)) {
+            if (CommonUtils.isNullEmptyOrWhitespace(baseUrl) || !restConfig.hasAuthenticationConfigured()) {
                 log.error("FOSSology v2 configuration incomplete");
                 return false;
             }
@@ -180,7 +177,7 @@ public class FossologyRestClient {
             String url, Map<String, String> queryParameters,
             List<MediaType> accepts, Class<T> type
     ) throws InvalidUrlException {
-        String token = restConfig.getAccessToken();
+        String token = accessTokenProvider.getAccessToken();
 
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
@@ -204,7 +201,7 @@ public class FossologyRestClient {
             String url, Map<String, String> queryParameters, MediaType mediaType,
             F body, Class<T> type
     ) throws InvalidUrlException {
-        String token = restConfig.getAccessToken();
+        String token = accessTokenProvider.getAccessToken();
 
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(token);
@@ -908,12 +905,10 @@ public class FossologyRestClient {
 
     private boolean isNotValidConfig() {
         String baseUrl = restConfig.getV2BaseUrlWithSlash();
-        String token = restConfig.getAccessToken();
         String folderId = restConfig.getFolderId();
 
-        if (CommonUtils.isNullEmptyOrWhitespace(baseUrl) || CommonUtils.isNullEmptyOrWhitespace(token) || CommonUtils.isNullEmptyOrWhitespace(folderId)) {
-            log.error("Configuration is missing values! Url: <{}>, Token: <{}>, Folder: <{}>", baseUrl, token,
-                    folderId);
+        if (CommonUtils.isNullEmptyOrWhitespace(baseUrl) || !restConfig.hasAuthenticationConfigured() || CommonUtils.isNullEmptyOrWhitespace(folderId)) {
+            log.error("FOSSology configuration is missing URL, authentication or folder values.");
             return true;
         }
         return false;

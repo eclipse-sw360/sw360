@@ -24,7 +24,12 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
+
+import static org.eclipse.sw360.datahandler.common.CommonUtils.isNotNullEmptyOrWhitespace;
+import static org.eclipse.sw360.datahandler.common.CommonUtils.isNullEmptyOrWhitespace;
 
 /**
  * Settings for the fossology rest connection (v2 API)
@@ -36,6 +41,10 @@ public class FossologyRestConfig {
 
     public static final String CONFIG_KEY_URL = "url";
     public static final String CONFIG_KEY_TOKEN = "token";
+    public static final String CONFIG_KEY_TOKEN_URL = "tokenUrl";
+    public static final String CONFIG_KEY_CLIENT_ID = "clientId";
+    public static final String CONFIG_KEY_CLIENT_SECRET = "clientSecret";
+    public static final String CONFIG_KEY_SCOPE = "scope";
     public static final String CONFIG_KEY_FOLDER_ID = "folderId";
     public static final String CONFIG_KEY_DOWNLOAD_TIMEOUT = "fossology.downloadTimeout";
     public static final String CONFIG_KEY_DOWNLOAD_TIMEOUT_UNIT = "fossology.downloadTimeoutUnit";
@@ -87,6 +96,65 @@ public class FossologyRestConfig {
         return getFirstValue(CONFIG_KEY_TOKEN);
     }
 
+    public OAuthCredentials getOAuthCredentials() {
+        try {
+            return getOAuthCredentials(get().getConfigKeyToValues());
+        } catch (SW360Exception e) {
+            throw new IllegalStateException("Unable to load FOSSology authentication configuration.", e);
+        }
+    }
+
+    public boolean hasAuthenticationConfigured() {
+        try {
+            return getOAuthCredentials() != null ||
+                    isNotNullEmptyOrWhitespace(getAccessToken());
+        } catch (IllegalStateException e) {
+            log.error("FOSSology authentication configuration is incomplete.");
+            return false;
+        }
+    }
+
+    public record OAuthCredentials(String tokenUrl, String clientId, String clientSecret, String scope) {
+        @Override
+        public String toString() {
+            return "FOSSology OAuth credentials [redacted]";
+        }
+    }
+
+    private static OAuthCredentials getOAuthCredentials(Map<String, Set<String>> values) {
+        boolean oauthConfigured = Set.of(CONFIG_KEY_TOKEN_URL, CONFIG_KEY_CLIENT_ID, CONFIG_KEY_CLIENT_SECRET,
+                CONFIG_KEY_SCOPE).stream().anyMatch(values::containsKey);
+        if (!oauthConfigured) {
+            return null;
+        }
+        String tokenUrl = requireValue(values, CONFIG_KEY_TOKEN_URL);
+        URI uri;
+        try {
+            uri = new URI(tokenUrl);
+        } catch (URISyntaxException e) {
+            throw new IllegalStateException("FOSSology tokenUrl must be a valid HTTPS URL.");
+        }
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null ||
+                uri.getUserInfo() != null || uri.getFragment() != null || uri.getQuery() != null) {
+            throw new IllegalStateException("FOSSology tokenUrl must be a valid HTTPS URL without credentials, query or fragment.");
+        }
+        return new OAuthCredentials(tokenUrl, requireValue(values, CONFIG_KEY_CLIENT_ID),
+                requireValue(values, CONFIG_KEY_CLIENT_SECRET), requireValue(values, CONFIG_KEY_SCOPE));
+    }
+
+    private static String firstValue(Map<String, Set<String>> values, String key) {
+        Set<String> entries = values.get(key);
+        return entries == null ? null : entries.stream().findFirst().orElse(null);
+    }
+
+    private static String requireValue(Map<String, Set<String>> values, String key) {
+        String value = firstValue(values, key);
+        if (isNullEmptyOrWhitespace(value)) {
+            throw new IllegalStateException("The new FOSSology REST configuration does not contain " + key + ".");
+        }
+        return value;
+    }
+
     public String getFolderId() {
         return getFirstValue(CONFIG_KEY_FOLDER_ID);
     }
@@ -115,27 +183,25 @@ public class FossologyRestConfig {
         }
     }
 
-    public ConfigContainer update(ConfigContainer newConfig) {
+    public synchronized ConfigContainer update(ConfigContainer newConfig) {
         if (!ConfigFor.FOSSOLOGY_REST.equals(newConfig.getConfigFor())) {
             throw new IllegalArgumentException(
                     "A ConfigContainer was given that is not meant to carry FOSSology REST configuration. It is for "
                             + newConfig.getConfigFor());
         }
 
-        String url = newConfig.getConfigKeyToValues().get(CONFIG_KEY_URL).stream().findFirst().orElseThrow(
-                () -> new IllegalStateException("The new FOSSology REST configuration does not contain a URL."));
+        String url = requireValue(newConfig.getConfigKeyToValues(), CONFIG_KEY_URL);
         try {
             new URI(url).toURL();
         } catch (MalformedURLException | URISyntaxException | IllegalArgumentException e) {
             throw new IllegalStateException("The new FOSSology REST configuration does not contain a valid URL.");
         }
 
-        newConfig.getConfigKeyToValues().get(CONFIG_KEY_TOKEN).stream().findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "The new FOSSology REST configuration does not contain an access token."));
+        if (getOAuthCredentials(newConfig.getConfigKeyToValues()) == null) {
+            requireValue(newConfig.getConfigKeyToValues(), CONFIG_KEY_TOKEN);
+        }
 
-        String folderId = newConfig.getConfigKeyToValues().get(CONFIG_KEY_FOLDER_ID).stream().findFirst().orElseThrow(
-                () -> new IllegalStateException("The new FOSSology REST configuration does not contain a folder id."));
+        String folderId = requireValue(newConfig.getConfigKeyToValues(), CONFIG_KEY_FOLDER_ID);
         try {
             Long.parseLong(folderId);
         } catch (NumberFormatException e) {
@@ -181,12 +247,12 @@ public class FossologyRestConfig {
         repository.update(current);
         outdated = true;
 
-        log.info("Successfully updated fossology configuration to: {}", current);
+        log.info("Successfully updated FOSSology configuration.");
 
         return current;
     }
 
-    public ConfigContainer get() throws SW360Exception {
+    public synchronized ConfigContainer get() throws SW360Exception {
         if (config == null || outdated) {
             try {
                 config = repository.getByConfigFor(ConfigFor.FOSSOLOGY_REST);

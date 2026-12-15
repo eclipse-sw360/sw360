@@ -17,6 +17,37 @@ The Fossology resource is used to get and list the fossology requests.
 
 A `POST` request will save the configuration.
 
+For OAuth machine-to-machine (M2M) authentication, send `url` (the FOSSology
+`/repo/api/v2/` base URL), `folderId`, and all of the following fields to
+`/api/fossology/saveConfig`:
+
+* `tokenUrl`: `https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token`
+* `clientId`: the registered application's ID
+* `clientSecret`: the application's client secret
+* `scope`: the Application ID URI suffixed with `/.default`, e.g. `api://<application-id>/.default`
+
+SW360 sends `grant_type=client_credentials` and the credentials in a
+form-urlencoded POST body, then uses the returned token as a bearer token for
+all FOSSology requests. Tokens are cached only in memory and renewed before
+`expires_in` elapses. Changing any OAuth field invalidates the cached token.
+An incomplete OAuth configuration or a failed token request does not fall back
+to a static token.
+
+Register the application in Azure, configure version 2 access tokens in the
+application manifest, and register the exact application ID under
+FOSSologyNG's *Admin > Users > Edit User Account > Add new oauth client*,
+with the appropriate FOSSology permissions. Client secrets still need rotation
+before their own expiry; access tokens no longer require manual updates.
+
+Existing static-token connections remain supported: send `token` instead of
+the four OAuth fields. Saving configuration replaces the previous values.
+`/api/fossology/configData` returns `tokenUrl`, `clientId` and `scope` when
+configured, plus `isClientSecretSet` and the legacy `isTokenSet` indicators;
+neither secrets nor access tokens are returned. Configuration is admin-only.
+The client secret is stored in the FOSSology configuration in CouchDB; restrict
+access to the database and its backups. Use HTTPS for the SW360 configuration
+request and the FOSSology connection.
+
 ===== Example request
 include::{snippets}/should_document_save_configuration/curl-request.adoc[]
 
