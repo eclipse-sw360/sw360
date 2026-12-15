@@ -101,6 +101,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.client.HttpClientErrorException;
@@ -194,10 +195,15 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
             @RequestParam(value = "searchText", required = false) String searchText,
             @Parameter(description = "allDetails of the release")
             @RequestParam(value = "allDetails", required = false) boolean allDetails,
+            @Parameter(description = "Include the parent component's deprecation status in detailed release results.")
+            @RequestParam(value = "includeComponentDeprecation", required = false) boolean includeComponentDeprecation,
             HttpServletRequest request
     ) throws TException, URISyntaxException, PaginationParameterException, ResourceClassNotFoundException {
 
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
+        if (includeComponentDeprecation && !allDetails) {
+            throw new BadRequestClientException("includeComponentDeprecation requires allDetails=true.");
+        }
         Map<PaginationData, List<Release>> paginatedReleases = null;
 
         if (CommonUtils.isNotNullEmptyOrWhitespace(searchText) &&
@@ -240,7 +246,12 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
                     });
         }
 
-        if (CommonUtils.isNotNullEmptyOrWhitespace(sha1) || CommonUtils.isNotNullEmptyOrWhitespace(name)) {
+        boolean individualLookup = CommonUtils.isNotNullEmptyOrWhitespace(sha1) || CommonUtils.isNotNullEmptyOrWhitespace(name);
+        Map<String, Boolean> componentDeprecation = Collections.emptyMap();
+        if (includeComponentDeprecation) {
+            componentDeprecation = releaseService.setComponentFieldsAndGetDeprecation(
+                    sw360Releases, sw360User, individualLookup);
+        } else if (individualLookup) {
             for (Release release : sw360Releases) {
                 releaseService.setComponentDependentFieldsInRelease(release, sw360User);
             }
@@ -252,12 +263,19 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         paginationResult = restControllerHelper.paginationResultFromPaginatedList(
                 request, pageable, Map.of(paginatedReleases.keySet().iterator().next(), sw360Releases));
 
+        Map<String, Boolean> deprecationByComponentId = componentDeprecation;
         List<EntityModel<Release>> releaseResources = paginationResult.getResources()
                 .parallelStream()
                 .map(sw360Release -> {
                     EntityModel<Release> releaseResource;
                     if (allDetails) {
-                        releaseResource = releaseModelAssembler.createHalReleaseResourceWithAllDetails(sw360Release);
+                        String componentId = sw360Release.getComponentId();
+                        HalResource<Release> halRelease = releaseModelAssembler.createHalReleaseResourceWithAllDetails(sw360Release);
+                        if (includeComponentDeprecation) {
+                            halRelease.addEmbeddedResource("sw360:component",
+                                    Map.of("deprecated", deprecationByComponentId.get(componentId)));
+                        }
+                        releaseResource = halRelease;
                     } else {
                         Release embeddedRelease = restControllerHelper.convertToEmbeddedRelease(sw360Release, fields);
                         releaseResource = EntityModel.of(embeddedRelease);
@@ -326,6 +344,20 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
             restControllerHelper.addEmbeddedReleaseLinks(halRelease, linkedReleaseRelations);
         }
         return new ResponseEntity<>(halRelease, HttpStatus.OK);
+    }
+
+    private void rejectNeedsCleanupChangeUnlessClearingAdmin(
+            Map<String, Object> requestBody, boolean currentValue, User user) {
+        if (!requestBody.containsKey("needsCleanup")) {
+            return;
+        }
+        Object requestedValue = requestBody.get("needsCleanup");
+        if (!(requestedValue instanceof Boolean needsCleanup)) {
+            throw new BadRequestClientException("needsCleanup must be a boolean.");
+        }
+        if (!PermissionUtils.canUpdateNeedsCleanup(needsCleanup, currentValue, user)) {
+            throw new AccessDeniedException("Only CLEARING_ADMIN may set or unset needsCleanup.");
+        }
     }
 
     @Operation(
@@ -564,6 +596,7 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
     ) throws URISyntaxException, TException {
         User user = restControllerHelper.getSw360UserFromAuthentication();
         Release sw360Release = releaseService.getReleaseForUserById(id, user);
+        rejectNeedsCleanupChangeUnlessClearingAdmin(reqBodyMap, sw360Release.isNeedsCleanup(), user);
         String comment = releaseRequestMapper.extractModerationComment(reqBodyMap);
         Release updateRelease = releaseRequestMapper.setBackwardCompatibleFieldsInRelease(reqBodyMap);
         if (CommonUtils.isNotNullEmptyOrWhitespace(comment)) {
@@ -714,6 +747,7 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
             @RequestBody Map<String, Object> reqBodyMap
     ) throws URISyntaxException, TException {
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
+        rejectNeedsCleanupChangeUnlessClearingAdmin(reqBodyMap, false, sw360User);
         Release release = releaseRequestMapper.setBackwardCompatibleFieldsInRelease(reqBodyMap);
         if (release.isSetComponentId()) {
             URI componentURI = new URI(release.getComponentId());

@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.thrift.TException;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.thrift.Source;
+import org.eclipse.sw360.datahandler.thrift.ThriftClients;
 import org.eclipse.sw360.datahandler.thrift.CycloneDxComponentType;
 import org.eclipse.sw360.datahandler.thrift.PaginationData;
 import org.eclipse.sw360.datahandler.thrift.RequestStatus;
@@ -29,6 +30,8 @@ import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.datahandler.thrift.components.EccInformation;
 import org.eclipse.sw360.datahandler.thrift.components.ECCStatus;
 import org.eclipse.sw360.datahandler.thrift.components.ComponentType;
+import org.eclipse.sw360.datahandler.thrift.components.Component;
+import org.eclipse.sw360.datahandler.thrift.components.ComponentService;
 import org.eclipse.sw360.datahandler.thrift.licenses.License;
 import org.eclipse.sw360.datahandler.thrift.packages.Package;
 import org.eclipse.sw360.datahandler.thrift.packages.PackageManager;
@@ -38,9 +41,16 @@ import org.eclipse.sw360.datahandler.thrift.vendors.Vendor;
 import org.eclipse.sw360.rest.resourceserver.TestHelper;
 import org.eclipse.sw360.rest.resourceserver.attachment.AttachmentInfo;
 import org.eclipse.sw360.rest.resourceserver.core.MultiStatus;
+import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
+import org.eclipse.sw360.rest.resourceserver.core.RestControllerHelper;
+import org.eclipse.sw360.rest.resourceserver.project.Sw360ProjectService;
+import org.eclipse.sw360.rest.resourceserver.release.ReleaseCacheCondition;
+import org.eclipse.sw360.rest.resourceserver.release.Sw360ReleaseService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.hateoas.CollectionModel;
@@ -77,17 +87,89 @@ import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 public class ReleaseTest extends TestIntegrationBase {
+
+    @Test
+    void obtainsStatusesOncePerComponentForFilteredReleases() throws Exception {
+        ComponentService.Iface client = mock(ComponentService.Iface.class);
+        User user = new User();
+        Component deprecated = new Component().setId("old").setComponentType(ComponentType.OSS).setDeprecated(true);
+        Component current = new Component().setId("current").setComponentType(ComponentType.OSS);
+        when(client.getComponentById("old", user)).thenReturn(deprecated);
+        when(client.getComponentById("current", user)).thenReturn(current);
+        List<Release> releases = List.of(
+                new Release().setComponentId("old"), new Release().setComponentId("old"),
+                new Release().setComponentId("current"));
+        Sw360ReleaseService service = new Sw360ReleaseService(
+                mock(RestControllerHelper.class), mock(Sw360ProjectService.class));
+
+        try (MockedStatic<ThriftClients> clients = mockStatic(ThriftClients.class)) {
+            clients.when(ThriftClients::makeComponentClient).thenReturn(client);
+            assertEquals(Map.of("old", true, "current", false),
+                    service.setComponentFieldsAndGetDeprecation(releases, user, true));
+        }
+
+        verify(client, times(1)).getComponentById("old", user);
+        verify(client, times(1)).getComponentById("current", user);
+        assertEquals(ComponentType.OSS, releases.get(0).getComponentType());
+        assertEquals(ComponentType.OSS, releases.get(1).getComponentType());
+    }
+
+    @Test
+    void obtainsStatusesFromExistingSummaryForUnfilteredReleases() throws Exception {
+        ComponentService.Iface client = mock(ComponentService.Iface.class);
+        User user = new User();
+        when(client.getComponentSummary(user)).thenReturn(List.of(
+                new Component().setId("old").setComponentType(ComponentType.OSS).setDeprecated(true)));
+        List<Release> releases = List.of(new Release().setComponentId("old"));
+        Sw360ReleaseService service = new Sw360ReleaseService(
+                mock(RestControllerHelper.class), mock(Sw360ProjectService.class));
+
+        try (MockedStatic<ThriftClients> clients = mockStatic(ThriftClients.class)) {
+            clients.when(ThriftClients::makeComponentClient).thenReturn(client);
+            assertEquals(Map.of("old", true), service.setComponentFieldsAndGetDeprecation(releases, user, false));
+        }
+
+        verify(client, times(1)).getComponentSummary(user);
+        verify(client, never()).getComponentById(org.mockito.ArgumentMatchers.anyString(), any());
+    }
+
+    @Test
+    void reportsMissingComponentForFilteredReleases() {
+        ComponentService.Iface client = mock(ComponentService.Iface.class);
+        Sw360ReleaseService service = new Sw360ReleaseService(
+                mock(RestControllerHelper.class), mock(Sw360ProjectService.class));
+        try (MockedStatic<ThriftClients> clients = mockStatic(ThriftClients.class)) {
+            clients.when(ThriftClients::makeComponentClient).thenReturn(client);
+            assertThrows(BadRequestClientException.class, () -> service.setComponentFieldsAndGetDeprecation(
+                    List.of(new Release().setComponentId("missing")), new User(), true));
+        }
+    }
+
+    @Test
+    void enrichedResponsesBypassTheReleaseCache() {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/releases");
+        request.setParameter("allDetails", "true");
+        request.setParameter("includeComponentDeprecation", "true");
+        assertFalse(new ReleaseCacheCondition().releasesAllDetailsCacheCondition().isCacheable(request));
+    }
 
     @Value("${local.server.port}")
     @SuppressWarnings("unused")
@@ -273,6 +355,59 @@ public class ReleaseTest extends TestIntegrationBase {
         assertEquals(1, mainLicenseIds.size());
         assertEquals("Apache 2.0 License", mainLicenseIds.getFirst());
         assertNull(responseBody.get("wrong_prop"));
+    }
+
+    @Test
+    public void should_expose_needs_cleanup_as_false_for_legacy_release() throws Exception {
+        HttpHeaders headers = getHeaders(port);
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/releases/" + release.getId(),
+                HttpMethod.GET,
+                new HttpEntity<>(null, headers),
+                String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        JsonNode responseBody = new ObjectMapper().readTree(response.getBody());
+        assertTrue(responseBody.has("needsCleanup"));
+        assertEquals(false, responseBody.get("needsCleanup").asBoolean());
+        assertNull(responseBody.get("needsCleanupIsSet"));
+    }
+
+    @Test
+    public void should_reject_needs_cleanup_changes_unless_user_is_exactly_clearing_admin() throws Exception {
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Object> body = Map.of("needsCleanup", true);
+
+        given(userServiceMock.getUserByEmailOrExternalId("admin@sw360.org"))
+                .willReturn(new User("admin@sw360.org", "sw360").setUserGroup(UserGroup.ADMIN));
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/releases/" + release.getId(),
+                HttpMethod.PATCH,
+                new HttpEntity<>(body, headers),
+                String.class);
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+
+        then(releaseServiceMock).should(never()).updateRelease(any(), any());
+    }
+
+    @Test
+    public void should_allow_exact_clearing_admin_to_set_needs_cleanup() throws Exception {
+        given(userServiceMock.getUserByEmailOrExternalId("admin@sw360.org"))
+                .willReturn(new User("admin@sw360.org", "sw360").setUserGroup(UserGroup.CLEARING_ADMIN));
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/releases/" + release.getId(),
+                HttpMethod.PATCH,
+                new HttpEntity<>(Map.of("needsCleanup", true), headers),
+                String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        ArgumentCaptor<Release> releaseCaptor = ArgumentCaptor.forClass(Release.class);
+        then(releaseServiceMock).should().updateRelease(releaseCaptor.capture(), any());
+        assertTrue(releaseCaptor.getValue().isNeedsCleanup());
     }
 
     @Test
@@ -521,6 +656,26 @@ public class ReleaseTest extends TestIntegrationBase {
                         String.class);
         assertEquals(HttpStatus.OK, response.getStatusCode());
         TestHelper.checkResponse(response.getBody(), "releases", 2);
+    }
+
+    @Test
+    public void should_include_component_deprecation_in_detailed_releases() throws IOException, TException {
+        List<Release> releases = getDummyReleaseListForTest();
+        given(releaseServiceMock.searchReleaseByNamePaginated(any(), any())).willReturn(
+                Collections.singletonMap(
+                        new PaginationData().setRowsPerPage(2).setDisplayStart(0).setTotalRowCount(2), releases));
+        given(releaseServiceMock.setComponentFieldsAndGetDeprecation(any(), any(), eq(false))).willReturn(Map.of(
+                releases.get(0).getComponentId(), true,
+                releases.get(1).getComponentId(), false));
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/releases?allDetails=true&includeComponentDeprecation=true",
+                HttpMethod.GET, new HttpEntity<>(null, getHeaders(port)), String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        JsonNode items = new ObjectMapper().readTree(response.getBody()).get("_embedded").get("sw360:releases");
+        assertTrue(items.get(0).get("_embedded").get("sw360:component").get("deprecated").booleanValue());
+        assertFalse(items.get(1).get("_embedded").get("sw360:component").get("deprecated").booleanValue());
     }
 
     @Test

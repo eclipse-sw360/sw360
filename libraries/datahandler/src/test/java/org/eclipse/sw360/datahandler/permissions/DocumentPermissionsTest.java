@@ -14,6 +14,8 @@ import com.tngtech.java.junit.dataprovider.DataProviderRunner;
 import com.tngtech.java.junit.dataprovider.UseDataProvider;
 import org.apache.commons.lang3.NotImplementedException;
 import org.eclipse.sw360.datahandler.thrift.users.RequestedAction;
+import org.eclipse.sw360.datahandler.thrift.users.User;
+import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -24,9 +26,31 @@ import java.util.Set;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.core.Is.is;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 @RunWith(DataProviderRunner.class)
 public class DocumentPermissionsTest {
+
+    @Test
+    public void isExactClearingAdminOnlyAcceptsTheExactUserGroup() {
+        assertTrue(PermissionUtils.isExactClearingAdmin(new User().setUserGroup(UserGroup.CLEARING_ADMIN)));
+        assertFalse(PermissionUtils.isExactClearingAdmin(new User().setUserGroup(UserGroup.CLEARING_EXPERT)));
+        assertFalse(PermissionUtils.isExactClearingAdmin(new User().setUserGroup(UserGroup.ADMIN)));
+        assertFalse(PermissionUtils.isExactClearingAdmin(null));
+    }
+
+    @Test
+    public void canUpdateNeedsCleanupOnlyAllowsExactClearingAdminToChangeTheValue() {
+        User clearingAdmin = new User().setUserGroup(UserGroup.CLEARING_ADMIN);
+        User admin = new User().setUserGroup(UserGroup.ADMIN);
+        User clearingExpert = new User().setUserGroup(UserGroup.CLEARING_EXPERT);
+        assertTrue(PermissionUtils.canUpdateNeedsCleanup(true, false, clearingAdmin));
+        assertTrue(PermissionUtils.canUpdateNeedsCleanup(false, true, clearingAdmin));
+        assertFalse(PermissionUtils.canUpdateNeedsCleanup(true, false, admin));
+        assertFalse(PermissionUtils.canUpdateNeedsCleanup(false, true, clearingExpert));
+        assertTrue(PermissionUtils.canUpdateNeedsCleanup(false, false, admin));
+    }
 
     @DataProvider
     public static Object[][] areActionsAllowedProvider() {

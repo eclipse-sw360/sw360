@@ -27,6 +27,7 @@ import org.eclipse.sw360.datahandler.thrift.MainlineState;
 import org.eclipse.sw360.datahandler.thrift.components.ClearingState;
 import org.eclipse.sw360.datahandler.thrift.vulnerabilities.VulnerabilityDTO;
 import org.eclipse.sw360.datahandler.thrift.users.User;
+import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.eclipse.sw360.rest.resourceserver.TestHelper;
 import org.eclipse.sw360.rest.resourceserver.cache.CacheReadFilter;
 import org.eclipse.sw360.rest.resourceserver.cache.CacheStatistics;
@@ -242,6 +243,18 @@ public class ComponentTest extends TestIntegrationBase {
     }
 
     @Test
+    public void should_include_deprecation_in_component_list_when_requested() throws IOException {
+        component.setDeprecated(true);
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/components?fields=deprecated",
+                HttpMethod.GET, new HttpEntity<>(null, getHeaders(port)), String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        JsonNode components = new ObjectMapper().readTree(response.getBody()).get("_embedded").get("sw360:components");
+        assertTrue(components.get(0).get("deprecated").booleanValue());
+    }
+
+    @Test
     public void should_get_all_components_wrong_page() throws IOException, TException {
         Mockito.doReturn(Collections.singletonMap(
                         new PaginationData().setRowsPerPage(10).setDisplayStart(0).setTotalRowCount(0),
@@ -302,6 +315,130 @@ public class ComponentTest extends TestIntegrationBase {
         assertEquals(responseBodyJsonNode.get("name").textValue(), updatedComponentName);
         assertNull(responseBodyJsonNode.get("invalid_property"));
 
+    }
+
+    @Test
+    public void should_patch_component_deprecation_fields() throws Exception {
+        given(this.userServiceMock.getUserByEmailOrExternalId("admin@sw360.org"))
+                .willReturn(TestHelper.getTestUser().setUserGroup(UserGroup.CLEARING_ADMIN));
+        Component existingComponent = new Component(component).setDeprecated(false);
+        AtomicReference<Component> updatedComponent = new AtomicReference<>();
+        Mockito.doReturn(existingComponent).when(componentServiceMock)
+                .getComponentForUserById(eq(componentId), any());
+        Mockito.doAnswer(invocation -> {
+            Component update = new Component((Component) invocation.getArgument(0));
+            updatedComponent.set(update);
+            return RequestStatus.SUCCESS;
+        }).when(componentServiceMock).updateComponent(any(), any());
+
+        String body = """
+                {
+                  "deprecated": true,
+                  "successorComponentId": "successor-component"
+                }
+                """;
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/components/" + componentId,
+                HttpMethod.PATCH,
+                new HttpEntity<>(body, headers),
+                String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue(updatedComponent.get().isDeprecated());
+        assertEquals("successor-component", updatedComponent.get().getSuccessorComponentId());
+
+        JsonNode responseBody = new ObjectMapper().readTree(response.getBody());
+        assertTrue(responseBody.get("deprecated").booleanValue());
+        assertEquals("successor-component", responseBody.get("successorComponentId").textValue());
+        assertFalse(responseBody.has("deprecatedIsSet"));
+        assertFalse(responseBody.has("successorComponentIdIsSet"));
+    }
+
+    @Test
+    public void should_reject_deprecation_without_successor() throws Exception {
+        given(this.userServiceMock.getUserByEmailOrExternalId("admin@sw360.org"))
+                .willReturn(TestHelper.getTestUser().setUserGroup(UserGroup.CLEARING_ADMIN));
+        Mockito.doReturn(new Component(component).setDeprecated(false)).when(componentServiceMock)
+                .getComponentForUserById(eq(componentId), any());
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        for (String body : List.of(
+                "{\"deprecated\":true}",
+                "{\"deprecated\":true,\"successorComponentId\":null}",
+                "{\"deprecated\":true,\"successorComponentId\":\"  \"}")) {
+            setupMockerUser();
+            ResponseEntity<String> response = new TestRestTemplate().exchange(
+                    "http://localhost:" + port + "/api/components/" + componentId,
+                    HttpMethod.PATCH, new HttpEntity<>(body, headers), String.class);
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertTrue(response.getBody().contains("successor component is required"));
+        }
+        verify(componentServiceMock, never()).updateComponent(any(), any());
+    }
+
+    @Test
+    public void should_clear_component_successor_when_deprecation_is_disabled() throws Exception {
+        given(this.userServiceMock.getUserByEmailOrExternalId("admin@sw360.org"))
+                .willReturn(TestHelper.getTestUser().setUserGroup(UserGroup.CLEARING_ADMIN));
+        Component existingComponent = new Component(component)
+                .setDeprecated(true)
+                .setSuccessorComponentId("successor-component");
+        AtomicReference<Component> updatedComponent = new AtomicReference<>();
+        Mockito.doReturn(existingComponent).when(componentServiceMock)
+                .getComponentForUserById(eq(componentId), any());
+        Mockito.doAnswer(invocation -> {
+            Component update = new Component((Component) invocation.getArgument(0));
+            updatedComponent.set(update);
+            return RequestStatus.SUCCESS;
+        }).when(componentServiceMock).updateComponent(any(), any());
+
+        String body = """
+                {
+                  "deprecated": false
+                }
+                """;
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/components/" + componentId,
+                HttpMethod.PATCH,
+                new HttpEntity<>(body, headers),
+                String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertFalse(updatedComponent.get().isDeprecated());
+        assertFalse(updatedComponent.get().isSetSuccessorComponentId());
+        JsonNode responseBody = new ObjectMapper().readTree(response.getBody());
+        assertFalse(responseBody.get("deprecated").booleanValue());
+        assertNull(responseBody.get("successorComponentId"));
+    }
+
+    @Test
+    public void should_forbid_non_clearing_admin_from_changing_component_deprecation() throws Exception {
+        given(this.userServiceMock.getUserByEmailOrExternalId("admin@sw360.org"))
+                .willReturn(TestHelper.getTestUser().setUserGroup(UserGroup.ADMIN));
+        Mockito.doReturn(new Component(component).setDeprecated(false)).when(componentServiceMock)
+                .getComponentForUserById(eq(componentId), any());
+
+        String body = """
+                {
+                  "deprecated": true,
+                  "successorComponentId": "successor-component"
+                }
+                """;
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/components/" + componentId,
+                HttpMethod.PATCH,
+                new HttpEntity<>(body, headers),
+                String.class);
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        verify(componentServiceMock, never()).updateComponent(any(), any());
     }
 
     @Test
@@ -430,14 +567,24 @@ public class ComponentTest extends TestIntegrationBase {
 
     @Test
     public void should_create_component() throws Exception {
-        Map<String, String> newComponent = new HashMap<>();
+        given(this.userServiceMock.getUserByEmailOrExternalId("admin@sw360.org"))
+                .willReturn(TestHelper.getTestUser().setUserGroup(UserGroup.CLEARING_ADMIN));
+        Map<String, Object> newComponent = new HashMap<>();
         newComponent.put("name", "Component name");
         newComponent.put("description", "Component description");
         newComponent.put("componentType", "OSS");
         newComponent.put("homepage", "https://spring.io");
+        newComponent.put("deprecated", true);
+        newComponent.put("successorComponentId", "successor-component");
 
-        Mockito.doReturn(component).when(componentServiceMock)
-                .createComponent(any(), any());
+        AtomicReference<Component> requestedComponent = new AtomicReference<>();
+        Mockito.doAnswer(invocation -> {
+            Component requested = (Component) invocation.getArgument(0);
+            requestedComponent.set(new Component(requested));
+            component.setDeprecated(requested.isDeprecated())
+                    .setSuccessorComponentId(requested.getSuccessorComponentId());
+            return component;
+        }).when(componentServiceMock).createComponent(any(), any());
 
         HttpHeaders headers = getHeaders(port);
         headers.setContentType(MediaType.APPLICATION_JSON);
@@ -452,11 +599,36 @@ public class ComponentTest extends TestIntegrationBase {
         assertEquals(component.getName(), responseNode.get("name").textValue());
         assertEquals(component.getId(), responseNode.get("id").textValue());
         assertEquals(component.getCreatedBy(), responseNode.get("_embedded").get("createdBy").get("email").textValue());
+        assertTrue(requestedComponent.get().isDeprecated());
+        assertEquals("successor-component", requestedComponent.get().getSuccessorComponentId());
+        assertTrue(responseNode.get("deprecated").booleanValue());
+        assertEquals("successor-component", responseNode.get("successorComponentId").textValue());
+    }
+
+    @Test
+    public void should_reject_creating_deprecated_component_without_successor() throws Exception {
+        given(this.userServiceMock.getUserByEmailOrExternalId("admin@sw360.org"))
+                .willReturn(TestHelper.getTestUser().setUserGroup(UserGroup.CLEARING_ADMIN));
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        for (String body : List.of(
+                "{\"name\":\"Component\",\"componentType\":\"OSS\",\"deprecated\":true}",
+                "{\"name\":\"Component\",\"componentType\":\"OSS\",\"deprecated\":true,\"successorComponentId\":\"  \"}")) {
+            setupMockerUser();
+            ResponseEntity<String> response = new TestRestTemplate().exchange(
+                    "http://localhost:" + port + "/api/components",
+                    HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
+            assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+            assertTrue(response.getBody().contains("successor component is required"));
+        }
+        verify(componentServiceMock, never()).createComponent(any(), any());
     }
 
     @Test
     public void should_get_component_by_id() throws Exception {
         component.setHomepage("https://angular.io");
+        component.setDeprecated(true).setSuccessorComponentId("successor-component");
 
         Mockito.doReturn(component).when(componentServiceMock)
                 .getComponentForUserById(eq(componentId), any());
@@ -475,6 +647,27 @@ public class ComponentTest extends TestIntegrationBase {
         assertEquals(component.getDescription(),
                 responseNode.get("description").textValue());
         assertEquals(component.getHomepage(), responseNode.get("homepage").textValue());
+        assertTrue(responseNode.get("deprecated").booleanValue());
+        assertEquals("successor-component", responseNode.get("successorComponentId").textValue());
+    }
+
+    @Test
+    public void should_get_legacy_component_with_deprecated_false() throws Exception {
+        component.unsetDeprecated();
+        component.unsetSuccessorComponentId();
+        Mockito.doReturn(component).when(componentServiceMock)
+                .getComponentForUserById(eq(componentId), any());
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/components/" + componentId,
+                HttpMethod.GET,
+                new HttpEntity<>(null, getHeaders(port)),
+                String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        JsonNode responseNode = new ObjectMapper().readTree(response.getBody());
+        assertFalse(responseNode.get("deprecated").booleanValue());
+        assertNull(responseNode.get("successorComponentId"));
     }
 
     @Test

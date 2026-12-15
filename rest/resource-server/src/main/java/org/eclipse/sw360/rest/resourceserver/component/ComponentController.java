@@ -28,6 +28,7 @@ import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.couchdb.lucene.NouveauLuceneAwareDatabaseConnector;
+import org.eclipse.sw360.datahandler.permissions.PermissionUtils;
 import org.eclipse.sw360.datahandler.resourcelists.PaginationParameterException;
 import org.eclipse.sw360.datahandler.resourcelists.PaginationResult;
 import org.eclipse.sw360.datahandler.resourcelists.ResourceClassNotFoundException;
@@ -433,12 +434,23 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
     public ResponseEntity<EntityModel<Component>> patchComponent(
             @Parameter(description = "The id of the component to be updated.")
             @PathVariable("id") String id,
-            @Parameter(description = "Updated component fields. Add 'comment' field in body for moderation request.")
+            @Parameter(description = "Updated component fields, including 'deprecated' and " +
+                    "'successorComponentId', which is required when deprecating. Setting 'deprecated' to false clears the successor. " +
+                    "Add 'comment' in the body for a moderation request.")
             @RequestBody ComponentDTO updateComponentDto
     ) throws TException {
         final User user = restControllerHelper.getSw360UserFromAuthentication();
         restControllerHelper.throwIfSecurityUser(user);
         Component sw360Component = validateAndGetComponent(id, updateComponentDto, user);
+        if (hasComponentDeprecationChanges(sw360Component, updateComponentDto)
+                && !PermissionUtils.isExactClearingAdmin(user)) {
+            throw new AccessDeniedException("Only a Clearing Admin may change component deprecation.");
+        }
+        if (updateComponentDto.isSetDeprecated() && updateComponentDto.isDeprecated() && !sw360Component.isDeprecated()
+                && StringUtils.isBlank(updateComponentDto.isSetSuccessorComponentId()
+                        ? updateComponentDto.getSuccessorComponentId() : sw360Component.getSuccessorComponentId())) {
+            throw new BadRequestClientException("A successor component is required when deprecating a component.");
+        }
         String comment = extractModerationComment(updateComponentDto);
         if (!restControllerHelper.isWriteActionAllowed(sw360Component, user)
                 && (comment == null || comment.isBlank())) {
@@ -462,6 +474,19 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
 
         HalResource<Component> halResource = createHalComponent(sw360Component, user);
         return ResponseEntity.ok(halResource);
+    }
+
+    private boolean hasComponentDeprecationChanges(Component current, ComponentDTO update) {
+        if (update.isSetDeprecated() && current.isDeprecated() != update.isDeprecated()) {
+            return true;
+        }
+        if (update.isSetDeprecated() && !update.isDeprecated() && current.isSetSuccessorComponentId()) {
+            return true;
+        }
+        return update.isSetSuccessorComponentId()
+                && !Objects.equals(
+                        current.isSetSuccessorComponentId() ? current.getSuccessorComponentId() : null,
+                        update.getSuccessorComponentId());
     }
 
     private String extractModerationComment(ComponentDTO updateComponentDto) {
@@ -547,6 +572,13 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
     ) throws URISyntaxException, TException {
 
         User user = restControllerHelper.getSw360UserFromAuthentication();
+        if ((component.isDeprecated() || component.isSetSuccessorComponentId())
+                && !PermissionUtils.isExactClearingAdmin(user)) {
+            throw new AccessDeniedException("Only a Clearing Admin may create a deprecated component.");
+        }
+        if (component.isDeprecated() && StringUtils.isBlank(component.getSuccessorComponentId())) {
+            throw new BadRequestClientException("A successor component is required when deprecating a component.");
+        }
         if(component.getComponentType() == null) {
             throw new BadRequestClientException("Required field componentType is not present");
         }

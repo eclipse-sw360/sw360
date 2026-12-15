@@ -66,6 +66,14 @@ public class PermissionUtils {
         return isInGroup(user, UserGroup.CLEARING_ADMIN) || isInGroup(user, UserGroup.CLEARING_EXPERT);
     }
 
+    public static boolean isExactClearingAdmin(User user) {
+        return isInGroup(user, UserGroup.CLEARING_ADMIN);
+    }
+
+    public static boolean canUpdateNeedsCleanup(boolean requestedValue, boolean currentValue, User user) {
+        return requestedValue == currentValue || isExactClearingAdmin(user);
+    }
+
     public static boolean isClearingAdminBySecondaryRoles(Set<UserGroup> roles) {
         return roles.contains(UserGroup.CLEARING_ADMIN) || roles.contains(UserGroup.CLEARING_EXPERT);
     }

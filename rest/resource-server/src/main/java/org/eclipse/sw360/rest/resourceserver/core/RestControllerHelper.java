@@ -804,10 +804,16 @@ public class RestControllerHelper<T> {
             if (IMMUTABLE_COMPONENT_FIELDS.contains(field)) {
                 continue;
             }
+            if (field == Component._Fields.DEPRECATED && !requestBodyComponent.isSetDeprecated()) {
+                continue;
+            }
             Object fieldValue = component.getFieldValue(field);
             if(fieldValue != null) {
                 componentToUpdate.setFieldValue(field, fieldValue);
             }
+        }
+        if (requestBodyComponent.isSetDeprecated() && !requestBodyComponent.isDeprecated()) {
+            componentToUpdate.unsetSuccessorComponentId();
         }
         return componentToUpdate;
     }
@@ -895,6 +901,10 @@ public class RestControllerHelper<T> {
         component.setBlog(componentDTO.getBlog());
         component.setAttachments(componentDTO.getAttachments());
         component.setVcs(componentDTO.getVcs());
+        if (componentDTO.isSetDeprecated()) {
+            component.setDeprecated(componentDTO.isDeprecated());
+        }
+        component.setSuccessorComponentId(componentDTO.getSuccessorComponentId());
 
         return component;
     }
@@ -902,6 +912,9 @@ public class RestControllerHelper<T> {
     public Release updateRelease(Release releaseToUpdate, Release requestBodyRelease) {
         for (Release._Fields field : Release._Fields.values()) {
             if (IMMUTABLE_RELEASE_FIELDS.contains(field)) {
+                continue;
+            }
+            if (field == Release._Fields.NEEDS_CLEANUP && !requestBodyRelease.isSetNeedsCleanup()) {
                 continue;
             }
             Object fieldValue = requestBodyRelease.getFieldValue(field);

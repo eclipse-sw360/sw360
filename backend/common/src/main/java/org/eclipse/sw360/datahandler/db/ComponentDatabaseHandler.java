@@ -509,7 +509,18 @@ public class ComponentDatabaseHandler extends AttachmentAwareDatabaseHandler {
             }
         }
 
-        if (!isDependenciesExistInComponent(component)) {
+        User requestingUser = component.isSetSuccessorComponentId() && component.isDeprecated()
+                ? userRepository.getByEmail(user)
+                : null;
+        if (!isDependenciesExistInComponent(component)
+                || !validateComponentDeprecation(
+                        component,
+                        null,
+                        component.isSetDeprecated(),
+                        componentRepository::get,
+                        successor -> requestingUser != null
+                                && makePermission(successor, requestingUser)
+                                        .isActionAllowed(RequestedAction.READ))) {
             return new AddDocumentRequestSummary()
                     .setRequestStatus(AddDocumentRequestStatus.INVALID_INPUT);
         }
@@ -542,6 +553,12 @@ public class ComponentDatabaseHandler extends AttachmentAwareDatabaseHandler {
      */
     public AddDocumentRequestSummary addRelease(Release release, User user) throws SW360Exception {
         removeLeadingTrailingWhitespace(release);
+        if (release.isSetNeedsCleanup() && release.isNeedsCleanup() && !PermissionUtils.isExactClearingAdmin(user)) {
+            throw new SW360Exception("Only CLEARING_ADMIN may set or unset needsCleanup.");
+        }
+        if (!release.isSetNeedsCleanup()) {
+            release.setNeedsCleanup(false);
+        }
         String name = release.getName();
         String version = release.getVersion();
         if (name == null || name.isEmpty() || version == null || version.isEmpty()) {
@@ -760,6 +777,21 @@ public class ComponentDatabaseHandler extends AttachmentAwareDatabaseHandler {
         // Get actual document for members that should not change
         Component actual = componentRepository.get(component.getId());
         assertNotNull(actual, "Could not find component to update!");
+        boolean deprecatedWasProvided = component.isSetDeprecated();
+        if (!component.isSetDeprecated()) {
+            component.setDeprecated(actual.isDeprecated());
+        }
+        if (!component.isSetSuccessorComponentId() && actual.isSetSuccessorComponentId()) {
+            component.setSuccessorComponentId(actual.getSuccessorComponentId());
+        }
+        if (!validateComponentDeprecation(
+                component,
+                actual,
+                deprecatedWasProvided,
+                componentRepository::get,
+                successor -> makePermission(successor, user).isActionAllowed(RequestedAction.READ))) {
+            return RequestStatus.INVALID_INPUT;
+        }
         DatabaseHandlerUtil.saveAttachmentInFileSystem(attachmentConnector, actual.getAttachments(),
                 component.getAttachments(), user.getEmail(), component.getId());
         if (changeWouldResultInDuplicate(actual, component)) {
@@ -844,6 +876,79 @@ public class ComponentDatabaseHandler extends AttachmentAwareDatabaseHandler {
             isValidDependentIds = DatabaseHandlerUtil.isAllIdInSetExists(Sets.newHashSet(component.getDefaultVendorId()), vendorRepository);
         }
         return isValidDependentIds;
+    }
+
+    static boolean validateComponentDeprecation(
+            Component component,
+            Component actual,
+            boolean deprecatedWasProvided,
+            Function<String, Component> componentLoader,
+            Predicate<Component> canReadSuccessor) {
+        boolean wasDeprecated = actual != null && actual.isDeprecated();
+        if (!component.isSetDeprecated()) {
+            component.setDeprecated(wasDeprecated);
+        }
+
+        if (actual != null
+                && !component.isSetSuccessorComponentId()
+                && actual.isSetSuccessorComponentId()) {
+            component.setSuccessorComponentId(actual.getSuccessorComponentId());
+        }
+
+        boolean deprecatedChanged = component.isDeprecated() != wasDeprecated;
+        boolean successorChanged = actual == null
+                ? component.isSetSuccessorComponentId()
+                : component.isSetSuccessorComponentId() != actual.isSetSuccessorComponentId()
+                        || !Objects.equals(component.getSuccessorComponentId(), actual.getSuccessorComponentId());
+
+        if (!component.isDeprecated()) {
+            if (successorChanged && !deprecatedWasProvided) {
+                return false;
+            }
+            component.unsetSuccessorComponentId();
+            return true;
+        }
+
+        if (!deprecatedChanged && !successorChanged) {
+            return true;
+        }
+        if (!component.isSetSuccessorComponentId()) {
+            return false;
+        }
+
+        String sourceId = component.getId();
+        String successorId = component.getSuccessorComponentId();
+        if (StringUtils.isBlank(successorId) || Objects.equals(sourceId, successorId)) {
+            return false;
+        }
+
+        Component successor = componentLoader.apply(successorId);
+        if (successor == null || !canReadSuccessor.test(successor)) {
+            return false;
+        }
+
+        Set<String> visited = new HashSet<>();
+        String currentId = successorId;
+        Component current = successor;
+        while (current != null) {
+            if (Objects.equals(sourceId, currentId) || !visited.add(currentId)) {
+                return false;
+            }
+
+            if (!current.isSetSuccessorComponentId()) {
+                return true;
+            }
+            String nextId = current.getSuccessorComponentId();
+            if (StringUtils.isBlank(nextId)) {
+                return false;
+            }
+            currentId = nextId;
+            current = componentLoader.apply(currentId);
+            if (current == null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean isDependenciesExistsInRelease(Release release) {
@@ -1196,6 +1301,16 @@ public class ComponentDatabaseHandler extends AttachmentAwareDatabaseHandler {
         // Get actual document for members that should no change
         Release actual = releaseRepository.get(release.getId());
         assertNotNull(actual, "Could not find release to update");
+        if (release.isSetNeedsCleanup()
+                && !PermissionUtils.canUpdateNeedsCleanup(release.isNeedsCleanup(), actual.isNeedsCleanup(), user)) {
+            return RequestStatus.ACCESS_DENIED;
+        }
+        if (!release.isSetNeedsCleanup()) {
+            release.setNeedsCleanup(actual.isNeedsCleanup());
+        }
+        if (!actual.isSetNeedsCleanup()) {
+            actual.setNeedsCleanup(false);
+        }
 
         // Block nested release linking if disabled by configuration
         if (!SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
@@ -1522,10 +1637,10 @@ public class ComponentDatabaseHandler extends AttachmentAwareDatabaseHandler {
     }
 
     public RequestSummary updateReleases(Collection<Release> releases, User user, boolean allowUpdate) throws SW360Exception {
-        List<Release> storedReleases = prepareReleases(releases);
-
         RequestSummary requestSummary = new RequestSummary();
         if (allowUpdate || PermissionUtils.isAdmin(user)) {
+            normalizeNeedsCleanupFields(releases, user);
+            List<Release> storedReleases = prepareReleases(releases);
             // Prepare component for database
             final List<DocumentResult> documentOperationResults = componentRepository.executeBulk(storedReleases);
 
@@ -1558,7 +1673,39 @@ public class ComponentDatabaseHandler extends AttachmentAwareDatabaseHandler {
     }
 
     public RequestSummary updateReleasesDirectly(Set<Release> releases, User user) throws SW360Exception {
+        normalizeNeedsCleanupFields(releases, user);
         return RepositoryUtils.doBulk(prepareReleases(releases), user, releaseRepository);
+    }
+
+    private void normalizeNeedsCleanupFields(Collection<Release> releases, User user) throws SW360Exception {
+        normalizeNeedsCleanupFields(releases, user, releaseRepository::getReleasesIgnoringNotFound);
+    }
+
+    static void normalizeNeedsCleanupFields(
+            Collection<Release> releases,
+            User user,
+            Function<Collection<String>, List<Release>> releaseBatchLoader
+    ) throws SW360Exception {
+        Set<String> releaseIds = releases.stream()
+                .filter(Release::isSetId)
+                .map(Release::getId)
+                .collect(Collectors.toSet());
+        Map<String, Release> actualReleases = releaseIds.isEmpty()
+                ? Collections.emptyMap()
+                : releaseBatchLoader.apply(releaseIds).stream()
+                        .collect(Collectors.toMap(Release::getId, Function.identity()));
+
+        for (Release release : releases) {
+            Release actual = actualReleases.get(release.getId());
+            boolean actualNeedsCleanup = actual != null && actual.isNeedsCleanup();
+            if (release.isSetNeedsCleanup()
+                    && !PermissionUtils.canUpdateNeedsCleanup(release.isNeedsCleanup(), actualNeedsCleanup, user)) {
+                throw new SW360Exception("Only CLEARING_ADMIN may set or unset needsCleanup.");
+            }
+            if (!release.isSetNeedsCleanup()) {
+                release.setNeedsCleanup(actualNeedsCleanup);
+            }
+        }
     }
 
     public RequestStatus updateReleaseFromAdditionsAndDeletions(Release releaseAdditions, Release releaseDeletions, User user) {

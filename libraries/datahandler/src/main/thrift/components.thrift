@@ -288,6 +288,7 @@ struct Release {
     400: optional string spdxId,
     204: optional string modifiedBy, // Last Modified By User Email
     205: optional string modifiedOn, // Last Modified Date YYYY-MM-dd
+    206: optional bool needsCleanup = false,
 }
 
 enum ComponentType {
@@ -364,6 +365,8 @@ struct Component {
     200: optional map<RequestedAction, bool> permissions,
     204: optional string modifiedBy, // Last Modified By User Email
     205: optional string modifiedOn, // Last Modified Date YYYY-MM-dd
+    206: optional bool deprecated = false, // Whether the component is deprecated
+    207: optional string successorComponentId, // ID of its replacement component
 }
 
 struct ComponentDTO {
@@ -413,6 +416,9 @@ struct ComponentDTO {
 
     // Moderation comment passed during PATCH request (not persisted on Component)
     90: optional string comment,
+
+    206: optional bool deprecated = false, // Whether the component is deprecated
+    207: optional string successorComponentId, // ID of its replacement component
 }
 
 struct ReleaseLink{

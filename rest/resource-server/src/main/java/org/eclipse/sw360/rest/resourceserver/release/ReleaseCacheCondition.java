@@ -49,6 +49,7 @@ public class ReleaseCacheCondition {
                 && CommonUtils.isNullEmptyOrWhitespace(request.getParameter("page"))
                 && CommonUtils.isNullEmptyOrWhitespace(request.getParameter("page_entries"))
                 && CommonUtils.isNullEmptyOrWhitespace(request.getParameter("sort"))
+                && CommonUtils.isNullEmptyOrWhitespace(request.getParameter("includeComponentDeprecation"))
                 && !"true".equalsIgnoreCase(request.getParameter("luceneSearch"))
                 && !"true".equalsIgnoreCase(request.getParameter("isNewClearingWithSourceAvailable"));
     }
