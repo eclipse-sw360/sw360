@@ -259,13 +259,16 @@ public class SW360SPDXDocumentService {
     }
 
     private boolean checkDuplicateIndex(List<Integer> indexes) {
-        int sizeIndexes = indexes.size();
-        if(sizeIndexes == 1 && indexes.get(0) == 0) {
-            return true;
+        Set<Integer> uniqueIndexes = new HashSet<>(indexes);
+        if (uniqueIndexes.size() != indexes.size()) {
+            return false;
         }
-        int sumIndex = indexes.stream().mapToInt(Integer::intValue).sum();
-        int sumActualIndex = ((sizeIndexes -1) * ((sizeIndexes -1) + 1))/2;
-        return sumIndex == sumActualIndex;
+        for (int i = 0; i < indexes.size(); i++) {
+            if (!uniqueIndexes.contains(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public void sortSectionForSPDXDocument(SPDXDocument spdxDocument) {
