@@ -116,7 +116,11 @@ public class SearchHandler implements SearchService.Iface {
 
     private List<SearchResult> convertUsersToSearchResults(List<User> users) {
         return users.stream()
-                .map(u -> new SearchResult(u.getId(), u.getType(), u.getFullname(), u.getFullname().charAt(0)))
+                .map(u -> {
+                    String fullname = u.getFullname();
+                    char firstChar = (fullname != null && !fullname.isEmpty()) ? fullname.charAt(0) : '?';
+                    return new SearchResult(u.getId(), u.getType(), fullname, firstChar);
+                })
                 .toList();
     }
 }
