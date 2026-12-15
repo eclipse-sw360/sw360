@@ -1165,12 +1165,12 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
                 PackageService.Iface packageClient = ThriftClients.makePackageClient();
                 List<Package> removedPackages = packageClient.getPackageWithReleaseByPackageIds(unlinkedPacakgeIds);
 
-                Map<String, Set<String>> releaseIdToPackageIdsMap = removedPackages.stream()
-                        .filter(packageFilter -> packageFilter.getRelease() != null)
-                        .map(Package::getRelease)
-                        .filter(rel -> CommonUtils.isNotEmpty(rel.getPackageIds()))
-                        .map(rel -> new AbstractMap.SimpleEntry<>(rel.getId(), rel.getPackageIds()))
-                        .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (oldVal, newVal) -> newVal));
+                Set<String> releaseIdsOfRemainingPackages = CommonUtils.isNotEmpty(updatedPackageIds)
+                        ? packageClient.getPackageByIds(updatedPackageIds).stream()
+                                .map(Package::getReleaseId)
+                                .filter(CommonUtils::isNotNullEmptyOrWhitespace)
+                                .collect(Collectors.toSet())
+                        : Collections.emptySet();
 
                 Map<String, ProjectReleaseRelationship> targetMap = CommonUtils.nullToEmptyMap(updatedProject.getReleaseIdToUsage());
 
@@ -1178,12 +1178,12 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
                  * & check if Project contains at least one Package from the Release of unlinked Package.
                  * If No, unlink the Release from Project.
                  */
-                for (Map.Entry<String, Set<String>> entry : releaseIdToPackageIdsMap.entrySet()) {
-                    if (targetMap.containsKey(entry.getKey()) &&
-                            CommonUtils.isNotEmpty(CommonUtils.nullToEmptySet(Sets.intersection(entry.getValue(), unlinkedPacakgeIds)))) {
-                        targetMap.remove(entry.getKey());
-                    }
-                }
+                removedPackages.stream()
+                        .map(Package::getReleaseId)
+                        .filter(CommonUtils::isNotNullEmptyOrWhitespace)
+                        .filter(targetMap::containsKey)
+                        .filter(releaseId -> !releaseIdsOfRemainingPackages.contains(releaseId))
+                        .forEach(targetMap::remove);
             } catch (TException e) {
                 log.error(String.format("Error fetching removed linked package info of project: %s", updatedProject.getId()), e.getCause());
                 throw new SW360Exception(e.getMessage());
