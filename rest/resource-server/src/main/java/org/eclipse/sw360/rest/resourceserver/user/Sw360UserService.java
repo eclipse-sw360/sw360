@@ -44,7 +44,9 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -178,23 +180,30 @@ public class Sw360UserService {
     }
 
     public RestApiToken convertToRestApiToken(Map<String, Object> requestBody, User sw360User) {
+        if (requestBody == null) {
+            throw new IllegalArgumentException("Token request body is required.");
+        }
         ObjectMapper mapper = new ObjectMapper();
         mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
 
         RestApiToken restApiToken = mapper.convertValue(requestBody, RestApiToken.class);
-        if (!isApiTokenGeneratorEnabled() && restApiToken.authorities.contains(AUTHORITIES_WRITE)) {
+        Collection<String> authorities = restApiToken.getAuthorities() != null
+                ? restApiToken.getAuthorities()
+                : Collections.emptyList();
+        if (!isApiTokenGeneratorEnabled() && authorities.contains(AUTHORITIES_WRITE)) {
             throw new AccessDeniedException("Token requested with '" +
                     AUTHORITIES_WRITE + "' authority, but not allowed.");
+        }
+        if (restApiToken.getName() != null) {
+            restApiToken.setName(restApiToken.getName().trim());
         }
         int numberOfExpireDay = getRequestedOrDefaultExpireDays(requestBody);
         if (numberOfExpireDay < 0) {
             throw new IllegalArgumentException("Token expiration days is not valid for user");
         }
         restApiToken.setNumberOfDaysValid(numberOfExpireDay);
-        restApiToken.setName(restApiToken.getName().trim());
         validateRestApiToken(restApiToken, sw360User);
         restApiToken.setCreatedOn(SW360Utils.getCreatedOnTime());
-
 
         return restApiToken;
     }
@@ -226,8 +235,17 @@ public class Sw360UserService {
     }
 
     private int getNumberOfExpireDays(String requestExpirationDate) {
-        LocalDate expirationDate = LocalDate.parse(requestExpirationDate);
-        return (int) ChronoUnit.DAYS.between(LocalDate.now(), expirationDate);
+        final LocalDate expirationDate;
+        try {
+            expirationDate = LocalDate.parse(requestExpirationDate.trim());
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException("Invalid expirationDate format; expected yyyy-MM-dd.", e);
+        }
+        long daysBetween = ChronoUnit.DAYS.between(LocalDate.now(), expirationDate);
+        if (daysBetween < 0 || daysBetween > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("Token expiration days is not valid for user");
+        }
+        return (int) daysBetween;
     }
 
     private int getRequestedOrDefaultExpireDays(Map<String, Object> requestBody) {
@@ -267,12 +285,14 @@ public class Sw360UserService {
             throw new IllegalArgumentException("Duplicate token name.");
         }
 
-        if (!restApiToken.getAuthorities().contains(AUTHORITIES_READ)) {
+        Collection<String> authorities = restApiToken.getAuthorities() != null
+                ? restApiToken.getAuthorities()
+                : Collections.emptyList();
+        if (!authorities.contains(AUTHORITIES_READ)) {
             throw new IllegalArgumentException("READ permission is required.");
         }
 
-
-        if (restApiToken.getAuthorities().contains(AUTHORITIES_WRITE)) {
+        if (authorities.contains(AUTHORITIES_WRITE)) {
             // User needs at least the role which is defined in sw360.properties (default admin)
             if (!PermissionUtils.isUserAtLeast(API_WRITE_ACCESS_USERGROUP, sw360User))
                 throw new IllegalArgumentException("User permission [WRITE] is not allowed for user");
@@ -282,7 +302,7 @@ public class Sw360UserService {
         }
 
         // Only READ and WRITE permission is allowed
-        Set<String> otherPermissions = restApiToken.getAuthorities()
+        Set<String> otherPermissions = authorities
                 .stream()
                 .filter(permission -> !permission.equals(AUTHORITIES_READ) && !permission.equals(AUTHORITIES_WRITE))
                 .collect(Collectors.toSet());
