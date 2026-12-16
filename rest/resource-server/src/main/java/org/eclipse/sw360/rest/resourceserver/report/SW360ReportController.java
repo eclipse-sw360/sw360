@@ -196,6 +196,8 @@ public class SW360ReportController implements RepresentationModelProcessor<Repos
             exportSBOM(response, sw360User, module, projectId, reportBean);
         } else if (SW360Constants.OBLIGATIONS.equalsIgnoreCase(module)) {
             getObligationsReports(response, sw360User, module, projectId, reportBean);
+        } else {
+            throw new BadRequestClientException("Unsupported report module: " + module);
         }
     }
 
@@ -558,7 +560,7 @@ public class SW360ReportController implements RepresentationModelProcessor<Repos
                         return;
                     }
                 default:
-                    break;
+                    throw new BadRequestClientException("Unsupported report module for download: " + module);
             }
             if (null == buffer) {
                 throw new TException("No data available for the user " + user.getEmail());
@@ -623,10 +625,12 @@ public class SW360ReportController implements RepresentationModelProcessor<Repos
     @Contract(pure = true)
     private ReportFormat convertToReportFormat(@NonNull String format) {
         return switch (format) {
+            case "xlsx", "excel" -> ReportFormat.EXCEL;
             case "csv" -> ReportFormat.CSV;
             case "json" -> ReportFormat.JSON;
             case "xml" -> ReportFormat.XML;
-            default -> ReportFormat.EXCEL;
+            default -> throw new BadRequestClientException(
+                    "Unsupported report format: " + format + ". Supported formats are: xlsx, csv, json, xml.");
         };
     }
 }

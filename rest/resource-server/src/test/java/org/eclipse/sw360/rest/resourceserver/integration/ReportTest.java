@@ -11,6 +11,7 @@
 
 package org.eclipse.sw360.rest.resourceserver.integration;
 
+import org.eclipse.sw360.datahandler.thrift.ReportFormat;
 import org.eclipse.sw360.rest.resourceserver.TestHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -106,5 +107,90 @@ public class ReportTest extends TestIntegrationBase {
         assertNotNull(contentDisposition, "Content-Disposition header should be present");
         assertTrue(contentDisposition.contains("filename=\"LicenseInfo-SimpleProject-1.0-2026-05-16.docx\""), "Should contain the original filename");
         assertTrue(contentDisposition.contains("filename*=UTF-8''"), "Should contain RFC 5987 filename*");
+    }
+
+    @Test
+    public void should_return_bad_request_when_report_module_is_unsupported() throws Exception {
+        HttpHeaders headers = getHeaders(port);
+        String url = "http://localhost:" + port + "/api/reports?module=unsupportedModule";
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                url,
+                HttpMethod.GET,
+                new HttpEntity<>(null, headers),
+                String.class);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Unsupported report module"));
+    }
+
+    @Test
+    public void should_return_bad_request_when_report_format_is_unsupported() throws Exception {
+        HttpHeaders headers = getHeaders(port);
+        String url = "http://localhost:" + port + "/api/reports?module=projects&format=pdf";
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                url,
+                HttpMethod.GET,
+                new HttpEntity<>(null, headers),
+                String.class);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Unsupported report format"));
+    }
+
+    @Test
+    public void should_return_bad_request_when_download_module_is_unsupported() throws Exception {
+        HttpHeaders headers = getHeaders(port);
+        String url = "http://localhost:" + port + "/api/reports/download?module=unsupportedModule&token=tok123";
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                url,
+                HttpMethod.GET,
+                new HttpEntity<>(null, headers),
+                String.class);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Unsupported report module for download"));
+    }
+
+    @Test
+    public void should_return_bad_request_when_download_format_is_unsupported() throws Exception {
+        HttpHeaders headers = getHeaders(port);
+        String url = "http://localhost:" + port + "/api/reports/download?module=projects&token=tok123&format=invalid";
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                url,
+                HttpMethod.GET,
+                new HttpEntity<>(null, headers),
+                String.class);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertTrue(response.getBody().contains("Unsupported report format"));
+    }
+
+    @Test
+    public void should_accept_excel_alias_format_for_backward_compatibility() throws Exception {
+        ByteBuffer excelBuffer = ByteBuffer.wrap("excel-bytes".getBytes());
+        given(sw360ReportServiceMock.getDocumentName(any(), eq(null), eq("components"))).willReturn("components.xlsx");
+        given(sw360ReportServiceMock.getComponentBuffer(any(), eq(false), eq(ReportFormat.EXCEL)))
+                .willReturn(excelBuffer);
+        given(sw360ReportServiceMock.getDocumentName(any(), eq(null), eq("components"), eq(ReportFormat.EXCEL)))
+                .willReturn("components-2026-12-11.xlsx");
+
+        HttpHeaders headers = getHeaders(port);
+        String url = "http://localhost:" + port + "/api/reports?module=components&format=excel";
+
+        ResponseEntity<byte[]> response = new TestRestTemplate().exchange(
+                url,
+                HttpMethod.GET,
+                new HttpEntity<>(null, headers),
+                byte[].class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
     }
 }
