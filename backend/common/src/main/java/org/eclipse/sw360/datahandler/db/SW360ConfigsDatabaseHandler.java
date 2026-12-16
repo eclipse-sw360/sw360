@@ -124,6 +124,7 @@ public class SW360ConfigsDatabaseHandler {
                 .put(UI_SOFTWARE_PLATFORMS, getOrDefault(configContainer, UI_SOFTWARE_PLATFORMS, "[\"Adobe AIR\",\"Adobe Flash\",\"Adobe Shockwave\",\"Binary Runtime Environment for Wireless\",\"Cocoa\",\"Cocoa Touch\",\"Java (software platform)|Java platform\",\"Java Platform, Micro Edition\",\"Java Platform, Standard Edition\",\"Java Platform, Enterprise Edition\",\"JavaFX\",\"JavaFX Mobile\",\"Microsoft XNA\",\"Mono (software)|Mono\",\"Mozilla Prism\",\".NET Framework\",\"Silverlight\",\"Open Web Platform\",\"Oracle Database\",\"Qt (framework)|Qt\",\"SAP NetWeaver\",\"Smartface\",\"Vexi\",\"Windows Runtime\"]"))
                 .put(UI_STATE, getOrDefault(configContainer, UI_STATE, "[\"Active\",\"Phase out\",\"Unknown\"]"))
                 .put(UI_ENABLE_LINKED_PROJECTS_DISPLAY, getOrDefault(configContainer, UI_ENABLE_LINKED_PROJECTS_DISPLAY, "false"))
+                .put(SVM_NOTIFICATION_URL, getOrDefault(configContainer, SVM_NOTIFICATION_URL, ""))
                 .build();
         putInMemory(ConfigFor.UI_CONFIGURATION, configMap);
     }
@@ -227,7 +228,8 @@ public class SW360ConfigsDatabaseHandler {
                  SKIP_DOMAINS_FOR_VALID_SOURCE_CODE,
                  RELEASE_FRIENDLY_URL,
                  COMBINED_CLI_PARSER_EXTERNAL_ID_CORRELATION_KEY,
-                 NON_PKG_MANAGED_COMPS_PROP
+                 NON_PKG_MANAGED_COMPS_PROP,
+                 SVM_NOTIFICATION_URL
                     -> configValue != null;
 
             // validate int value
