@@ -15,6 +15,7 @@ import org.eclipse.sw360.cvesearch.datasink.VulnerabilityConnector;
 import org.eclipse.sw360.cvesearch.datasource.CveSearchApiImpl;
 import org.eclipse.sw360.cvesearch.datasource.CveSearchData;
 import org.eclipse.sw360.cvesearch.datasource.CveSearchWrapper;
+import org.eclipse.sw360.cvesearch.datasource.heuristics.Heuristic;
 import org.eclipse.sw360.cvesearch.entitytranslation.CveSearchDataTranslator;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.thrift.RequestStatus;
@@ -58,14 +59,20 @@ public class CveSearchHandler implements CveSearchService.Iface {
         cveSearchWrapper = new CveSearchWrapper(new CveSearchApiImpl(host));
     }
 
+    CveSearchHandler(VulnerabilityConnector vulnerabilityConnector, CveSearchWrapper cveSearchWrapper) {
+        this.vulnerabilityConnector = vulnerabilityConnector;
+        this.cveSearchWrapper = cveSearchWrapper;
+    }
+
     private VulnerabilityUpdateStatus updateForRelease(Release release) {
-        Optional<List<CveSearchData>> cveSearchDatas = cveSearchWrapper.searchForRelease(release);
-        if(!cveSearchDatas.isPresent()) {
-            return new VulnerabilityUpdateStatus().setRequestStatus(RequestStatus.FAILURE);
+        Optional<Heuristic.SearchResult> searchResult = cveSearchWrapper.searchForReleaseWithStatus(release);
+        if (searchResult.isEmpty()) {
+            return getEmptyVulnerabilityUpdateStatus(RequestStatus.FAILURE);
         }
 
+        Heuristic.SearchResult search = searchResult.get();
         CveSearchDataTranslator cveSearchDataTranslator = new CveSearchDataTranslator();
-        List<CveSearchDataTranslator.VulnerabilityWithRelation> translated = cveSearchDatas.get().stream()
+        List<CveSearchDataTranslator.VulnerabilityWithRelation> translated = search.results().stream()
                 .map(cveSearchDataTranslator)
                 .map(vulnerabilityWithRelation -> {
                     vulnerabilityWithRelation.relation.setReleaseId(release.getId());
@@ -80,6 +87,24 @@ public class CveSearchHandler implements CveSearchService.Iface {
                     updateStatus);
         }
 
+        if (!search.complete()
+                || !CommonUtils.isNullOrEmptyCollection(
+                        updateStatus.getStatusToVulnerabilityIds().get(UpdateType.FAILED))) {
+            return updateStatus.setRequestStatus(RequestStatus.FAILURE);
+        }
+        if (search.completedNeedles().isEmpty()) {
+            return updateStatus;
+        }
+
+        Set<String> currentVulnerabilityExternalIds = search.results().stream()
+                .map(CveSearchData::getId)
+                .filter(CommonUtils::isNotNullEmptyOrWhitespace)
+                .collect(Collectors.toSet());
+        RequestStatus reconciliationStatus = vulnerabilityConnector.reconcileReleaseVulnerabilityRelations(
+                release.getId(), currentVulnerabilityExternalIds, search.completedNeedles());
+        if (!RequestStatus.SUCCESS.equals(reconciliationStatus)) {
+            updateStatus.setRequestStatus(RequestStatus.FAILURE);
+        }
         return updateStatus;
     }
 
