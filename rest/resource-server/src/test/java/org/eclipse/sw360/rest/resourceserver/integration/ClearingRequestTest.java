@@ -45,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
@@ -709,5 +710,42 @@ public class ClearingRequestTest extends TestIntegrationBase {
         );
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    @Test
+    public void should_batch_load_project_clearing_info_for_clearing_requests() throws IOException, TException {
+        org.eclipse.sw360.datahandler.thrift.PaginationData paginationData = new org.eclipse.sw360.datahandler.thrift.PaginationData();
+        paginationData.setTotalRowCount(1);
+        paginationData.setRowsPerPage(20);
+        paginationData.setDisplayStart(0);
+        given(clearingServiceMock.getRecentClearingRequestsWithPagination(any(), any())).willReturn(
+                java.util.Collections.singletonMap(paginationData, List.of(cr))
+        );
+
+        org.eclipse.sw360.datahandler.thrift.projects.Project proj = new org.eclipse.sw360.datahandler.thrift.projects.Project();
+        proj.setId("P-1");
+        org.eclipse.sw360.datahandler.thrift.components.ReleaseClearingStateSummary summary = new org.eclipse.sw360.datahandler.thrift.components.ReleaseClearingStateSummary();
+        summary.setNewRelease(2);
+        summary.setReportAvailable(1);
+        summary.setApproved(1);
+        summary.setScanAvailable(0);
+        proj.setReleaseClearingStateSummary(summary);
+        given(projectServiceMock.getClearingInfoForProjects(eq(List.of("P-1")), any())).willReturn(List.of(proj));
+
+        HttpHeaders headers = getHeaders(port);
+        HttpEntity<Void> request = new HttpEntity<>(headers);
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/clearingrequests",
+                HttpMethod.GET,
+                request,
+                String.class
+        );
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        String body = response.getBody();
+        assertTrue(body != null && body.contains("sw360:clearingRequests"));
+        assertTrue(body.contains("openRelease"));
+        assertTrue(body.contains("totalRelease"));
+        verify(projectServiceMock).getClearingInfoForProjects(eq(List.of("P-1")), any());
     }
 }
