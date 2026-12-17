@@ -9,8 +9,8 @@
  */
 package org.eclipse.sw360.commonIO;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 
 /**
  * Created by bodet on 18/11/14.
@@ -40,9 +40,7 @@ public class ConvertUtil {
 
             long daysSinceLinuxEpoch = daysSinceRataDieEpoch - 719163L; // Epoch is 1.1.1 for rata die, 1970-01-01 corresponds to 719163L
 
-            long miliSecondsSinceLinuxEpoch = daysSinceLinuxEpoch * 24 * 3600 * 1000;
-            Date date = new Date(miliSecondsSinceLinuxEpoch);
-            return new SimpleDateFormat("yyyy-MM-dd").format(date);
+            return LocalDate.ofEpochDay(daysSinceLinuxEpoch).format(DateTimeFormatter.ISO_LOCAL_DATE);
         }
 
         else {
