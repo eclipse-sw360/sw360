@@ -11,9 +11,11 @@
 
 package org.eclipse.sw360.rest.resourceserver.integration;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.thrift.TException;
 import org.eclipse.sw360.datahandler.thrift.PaginationData;
+import org.eclipse.sw360.datahandler.thrift.Quadratic;
 import org.eclipse.sw360.datahandler.thrift.RequestStatus;
 import org.eclipse.sw360.datahandler.thrift.RequestSummary;
 import org.eclipse.sw360.datahandler.thrift.licenses.License;
@@ -272,6 +274,35 @@ public class LicenseTest extends TestIntegrationBase {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertNotNull(response.getBody());
         assertTrue(response.getBody().contains("fullName"), "Response should contain updated license data");
+    }
+
+    @Test
+    public void should_preserve_osi_approved_and_fsf_libre_on_partial_license_patch() throws IOException, TException {
+        license1.setOSIApproved(Quadratic.YES);
+        license1.setFSFLibre(Quadratic.YES);
+
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        Map<String, String> licenseData = new HashMap<>();
+        licenseData.put("note", "Updated note only");
+
+        HttpEntity<Map<String, String>> requestEntity = new HttpEntity<>(licenseData, headers);
+
+        ResponseEntity<String> response =
+                new TestRestTemplate().exchange("http://localhost:" + port + "/api/licenses/" + license1.getId(),
+                        HttpMethod.PATCH,
+                        requestEntity,
+                        String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        assertEquals(Quadratic.YES, license1.getOSIApproved());
+        assertEquals(Quadratic.YES, license1.getFSFLibre());
+        assertEquals("Updated note only", license1.getNote());
+        JsonNode responseJson = objectMapper.readTree(response.getBody());
+        assertEquals("YES", responseJson.get("OSIApproved").asText());
+        assertEquals("YES", responseJson.get("FSFLibre").asText());
     }
 
     @Test

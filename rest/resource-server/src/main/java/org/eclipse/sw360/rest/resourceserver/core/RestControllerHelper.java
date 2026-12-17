@@ -920,6 +920,12 @@ public class RestControllerHelper<T> {
         if (null == reqBodyMap.get("checked") && !licenseUpdate.isChecked()) {
             licenseRequestBody.setChecked(false);
         }
+        if (null == reqBodyMap.get("OSIApproved")) {
+            licenseRequestBody.unsetOSIApproved();
+        }
+        if (null == reqBodyMap.get("FSFLibre")) {
+            licenseRequestBody.unsetFSFLibre();
+        }
         return licenseRequestBody;
     }
 
