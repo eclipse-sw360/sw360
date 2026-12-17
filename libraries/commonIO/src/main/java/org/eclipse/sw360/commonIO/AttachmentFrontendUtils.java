@@ -117,15 +117,11 @@ public class AttachmentFrontendUtils {
             throws TException {
         final AttachmentStreamConnector attachmentStreamConnector = getConnector();
         if (attachmentContent != null) {
-            try {
-                attachmentStreamConnector.uploadAttachment(attachmentContent, fileStream);
-                if (sw360User != null) {
-                    return CommonUtils.getNewAttachment(sw360User, attachmentContent.getId(), attachmentContent.getFilename());
-                } else {
-                    return CommonUtils.getNewAttachment(attachmentContent.getId(), attachmentContent.getFilename());
-                }
-            } catch (TException e) {
-                log.error("Error saving attachment part", e);
+            attachmentStreamConnector.uploadAttachment(attachmentContent, fileStream);
+            if (sw360User != null) {
+                return CommonUtils.getNewAttachment(sw360User, attachmentContent.getId(), attachmentContent.getFilename());
+            } else {
+                return CommonUtils.getNewAttachment(attachmentContent.getId(), attachmentContent.getFilename());
             }
         }
         return null;
