@@ -230,13 +230,13 @@ public class Sw360UserService {
      * Checks whether the given external ID (GID) is usable for a lookup, i.e. it
      * is not null/blank and not the Keycloak default placeholder value.
      *
-     * <p>Package-private so it can be exercised directly by {@code Sw360UserServiceTest}
-     * without reflection.</p>
+     * <p>Public so event listeners can apply the same SW360 external-ID definition
+     * when resolving existing users for preservation without duplicating the rule.</p>
      *
      * @param externalId the external ID to check
      * @return true if the external ID can be used to look up a user
      */
-    static boolean isUsableExternalId(String externalId) {
+    public static boolean isUsableExternalId(String externalId) {
         return externalId != null && !externalId.trim().isEmpty()
                 && !KeycloakConstants.DEFAULT_EXTERNAL_ID.equals(externalId);
     }
