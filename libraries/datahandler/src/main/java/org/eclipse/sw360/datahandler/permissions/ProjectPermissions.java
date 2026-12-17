@@ -90,14 +90,36 @@ public class ProjectPermissions extends DocumentPermissions<Project> {
 
     @NotNull
     public static Predicate<Project> isVisible(final User user) {
+        return isVisible(user, true);
+    }
+
+    /**
+     * Predicate used to decide whether a project should be classified as
+     * "visible" (as opposed to "restricted") for a given user, for example
+     * in the "used by" widgets on release/component pages.
+     * <p>
+     * Unlike {@link #isVisible(User)}, this does not treat ADMIN's
+     * {@code IS_ADMIN_PRIVATE_ACCESS_ENABLED} override or the security-user
+     * bypass as making a PRIVATE/ME_AND_MODERATORS project "visible": those
+     * overrides grant an administrator the ability to open the project
+     * directly, but they do not make the project genuinely visible to the
+     * current user, so it should still be reported as restricted.
+     */
+    @NotNull
+    public static Predicate<Project> isVisibleExcludingAdminOverride(final User user) {
+        return isVisible(user, false);
+    }
+
+    private static Predicate<Project> isVisible(final User user, final boolean includeAdminOverride) {
         return input -> {
             Visibility visibility = input.getVisbility();
             if (visibility == null) {
                 visibility = Visibility.BUISNESSUNIT_AND_MODERATORS; // the current default
             }
 
-            boolean isPrivateAccessAllowed = SW360Utils.readConfig(IS_ADMIN_PRIVATE_ACCESS_ENABLED, false) && isUserAtLeast(ADMIN, user);
-            boolean isSecurityUser = PermissionUtils.isSecurityUser(user);
+            boolean isPrivateAccessAllowed = includeAdminOverride
+                    && SW360Utils.readConfig(IS_ADMIN_PRIVATE_ACCESS_ENABLED, false) && isUserAtLeast(ADMIN, user);
+            boolean isSecurityUser = includeAdminOverride && PermissionUtils.isSecurityUser(user);
 
             switch (visibility) {
                 case PRIVATE:

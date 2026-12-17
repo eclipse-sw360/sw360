@@ -63,5 +63,13 @@ public class ProjectSummary extends DocumentSummary<Project> {
         copyField(document, copy, _Fields.CLEARING_TEAM);
         copyField(document, copy, _Fields.BUSINESS_UNIT);
         copyField(document, copy, _Fields.PROJECT_RESPONSIBLE);
+        // Needed so callers can re-evaluate visibility (e.g. to distinguish
+        // genuinely visible projects from ones only reachable via an
+        // admin/security-user override) without a second DB round-trip.
+        copyField(document, copy, _Fields.VISBILITY);
+        copyField(document, copy, _Fields.CREATED_BY);
+        copyField(document, copy, _Fields.MODERATORS);
+        copyField(document, copy, _Fields.CONTRIBUTORS);
+        copyField(document, copy, _Fields.LEAD_ARCHITECT);
     }
 }
