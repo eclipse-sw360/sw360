@@ -15,7 +15,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.thrift.TException;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
+import org.eclipse.sw360.datahandler.thrift.Comment;
+import org.eclipse.sw360.datahandler.thrift.ClearingRequestPriority;
 import org.eclipse.sw360.datahandler.thrift.ClearingRequestState;
+import org.eclipse.sw360.datahandler.thrift.ClearingRequestType;
 import org.eclipse.sw360.datahandler.thrift.AddDocumentRequestStatus;
 import org.eclipse.sw360.datahandler.thrift.AddDocumentRequestSummary;
 import org.eclipse.sw360.datahandler.thrift.projects.ClearingRequest;
@@ -47,6 +50,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 public class ClearingRequestTest extends TestIntegrationBase {
@@ -709,5 +713,170 @@ public class ClearingRequestTest extends TestIntegrationBase {
         );
 
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+    }
+
+    @Test
+    public void should_forbid_non_admin_reassigning_requesting_user() throws IOException, TException {
+        User nonAdmin = new User();
+        nonAdmin.setEmail("user@sw360.org");
+        nonAdmin.setUserGroup(UserGroup.USER);
+        given(userServiceMock.getUserByEmailOrExternalId(anyString())).willReturn(nonAdmin);
+        given(userServiceMock.getUserByEmail(anyString())).willReturn(nonAdmin);
+        given(clearingServiceMock.getClearingRequestById(anyString(), any())).willReturn(cr);
+
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Object> req = new HashMap<>();
+        req.put("requestingUser", "attacker@sw360.org");
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(req, headers);
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/clearingrequest/CR-1",
+                HttpMethod.PATCH,
+                request,
+                String.class
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        verify(clearingServiceMock, never()).updateClearingRequest(any(), any(), anyString(), anyString());
+    }
+
+    @Test
+    public void should_forbid_non_admin_sending_whitespace_requesting_user() throws IOException, TException {
+        User nonAdmin = new User();
+        nonAdmin.setEmail("user@sw360.org");
+        nonAdmin.setUserGroup(UserGroup.USER);
+        given(userServiceMock.getUserByEmailOrExternalId(anyString())).willReturn(nonAdmin);
+        given(userServiceMock.getUserByEmail(anyString())).willReturn(nonAdmin);
+        given(clearingServiceMock.getClearingRequestById(anyString(), any())).willReturn(cr);
+
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Object> req = new HashMap<>();
+        req.put("requestingUser", "   ");
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(req, headers);
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/clearingrequest/CR-1",
+                HttpMethod.PATCH,
+                request,
+                String.class
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        verify(clearingServiceMock, never()).updateClearingRequest(any(), any(), anyString(), anyString());
+    }
+
+    @Test
+    public void should_allow_non_admin_sending_unchanged_requesting_user() throws IOException, TException {
+        User nonAdmin = new User();
+        nonAdmin.setEmail("admin@sw360.org");
+        nonAdmin.setUserGroup(UserGroup.USER);
+        given(userServiceMock.getUserByEmailOrExternalId(anyString())).willReturn(nonAdmin);
+        given(userServiceMock.getUserByEmail(anyString())).willReturn(nonAdmin);
+        given(clearingServiceMock.getClearingRequestById(anyString(), any())).willReturn(cr);
+        given(projectServiceMock.getProjectForUserById(anyString(), any())).willReturn(new org.eclipse.sw360.datahandler.thrift.projects.Project());
+        given(projectServiceMock.getClearingInfo(any(org.eclipse.sw360.datahandler.thrift.projects.Project.class), any())).willReturn(new org.eclipse.sw360.datahandler.thrift.projects.Project());
+        given(clearingServiceMock.updateClearingRequest(any(), any(), anyString(), anyString())).willReturn(org.eclipse.sw360.datahandler.thrift.RequestStatus.SUCCESS);
+
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Object> req = new HashMap<>();
+        req.put("requestingUser", cr.getRequestingUser());
+        req.put("clearingState", ClearingRequestState.IN_PROGRESS.name());
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(req, headers);
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/clearingrequest/CR-1",
+                HttpMethod.PATCH,
+                request,
+                String.class
+        );
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    public void should_forbid_requested_date_update_when_requesting_user_is_null() throws IOException, TException {
+        User nonAdmin = new User();
+        nonAdmin.setEmail("user@sw360.org");
+        nonAdmin.setUserGroup(UserGroup.USER);
+        cr.setRequestingUser(null);
+        given(userServiceMock.getUserByEmailOrExternalId(anyString())).willReturn(nonAdmin);
+        given(userServiceMock.getUserByEmail(anyString())).willReturn(nonAdmin);
+        given(clearingServiceMock.getClearingRequestById(anyString(), any())).willReturn(cr);
+
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Object> req = new HashMap<>();
+        req.put("requestedClearingDate", "2031-01-01");
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(req, headers);
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/clearingrequest/CR-1",
+                HttpMethod.PATCH,
+                request,
+                String.class
+        );
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+    }
+
+    @Test
+    public void should_preserve_immutable_clearing_request_fields_on_patch() throws IOException, TException {
+        cr.setRevision("rev-1");
+        cr.setType("clearingRequest");
+        cr.setProjectBU("BU-1");
+        cr.setTimestamp(1111L);
+        cr.setTimestampOfDecision(2222L);
+        cr.setReOpenOn(List.of(3333L));
+        Comment existingComment = new Comment().setText("existing").setCommentedBy("admin@sw360.org").setCommentedOn(1000L);
+        cr.setComments(List.of(existingComment));
+
+        ClearingRequest[] capturedBeforeHal = new ClearingRequest[1];
+        given(clearingServiceMock.getClearingRequestById(anyString(), any())).willReturn(cr);
+        given(projectServiceMock.getProjectForUserById(anyString(), any())).willReturn(new org.eclipse.sw360.datahandler.thrift.projects.Project());
+        given(projectServiceMock.getClearingInfo(any(org.eclipse.sw360.datahandler.thrift.projects.Project.class), any())).willReturn(new org.eclipse.sw360.datahandler.thrift.projects.Project());
+        given(clearingServiceMock.updateClearingRequest(any(), any(), anyString(), anyString())).willAnswer(invocation -> {
+            ClearingRequest passed = invocation.getArgument(0);
+            capturedBeforeHal[0] = passed.deepCopy();
+            return org.eclipse.sw360.datahandler.thrift.RequestStatus.SUCCESS;
+        });
+
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        Map<String, Object> req = new HashMap<>();
+        req.put("id", "CR-OTHER");
+        req.put("revision", "rev-tampered");
+        req.put("type", "tamperedType");
+        req.put("projectId", "P-OTHER");
+        req.put("projectBU", "BU-OTHER");
+        req.put("timestamp", 999999L);
+        req.put("timestampOfDecision", 888888L);
+        req.put("reOpenOn", List.of(777777L));
+        req.put("comments", List.of(Map.of("text", "forged")));
+        req.put("clearingType", ClearingRequestType.DEEP.name());
+        req.put("priority", ClearingRequestPriority.HIGH.name());
+        HttpEntity<Map<String, Object>> request = new HttpEntity<>(req, headers);
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/clearingrequest/CR-1",
+                HttpMethod.PATCH,
+                request,
+                String.class
+        );
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        ClearingRequest persisted = capturedBeforeHal[0];
+        assertEquals("CR-1", persisted.getId());
+        assertEquals("rev-1", persisted.getRevision());
+        assertEquals("clearingRequest", persisted.getType());
+        assertEquals("P-1", persisted.getProjectId());
+        assertEquals("BU-1", persisted.getProjectBU());
+        assertEquals(1111L, persisted.getTimestamp());
+        assertEquals(2222L, persisted.getTimestampOfDecision());
+        assertEquals(List.of(3333L), persisted.getReOpenOn());
+        assertEquals(1, persisted.getComments().size());
+        assertEquals("existing", persisted.getComments().get(0).getText());
     }
 }
