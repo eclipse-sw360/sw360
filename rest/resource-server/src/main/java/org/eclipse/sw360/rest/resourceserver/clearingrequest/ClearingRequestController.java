@@ -570,24 +570,26 @@ public class ClearingRequestController implements RepresentationModelProcessor<R
             String projectId = clearingRequest.getProjectId();
 
             ClearingRequest updatedClearingRequest = convertToClearingRequest(reqBodyMap);
-            updatedClearingRequest.setId(clearingRequest.getId());
-            updatedClearingRequest.setProjectId(clearingRequest.getProjectId());
-            updatedClearingRequest.setTimestamp(clearingRequest.getTimestamp());
-            updatedClearingRequest.setProjectBU(clearingRequest.getProjectBU());
-            updatedClearingRequest.setComments(clearingRequest.getComments());
-            updatedClearingRequest.setModifiedOn(System.currentTimeMillis());
 
-            if(CommonUtils.isNotNullEmptyOrWhitespace(updatedClearingRequest.getRequestingUser()) && PermissionUtils.isAdmin(sw360User)){
-                User updatedRequestingUser = restControllerHelper.getUserByEmailOrNull(updatedClearingRequest.getRequestingUser());
-                if (updatedRequestingUser == null) {
-                    throw new BadRequestClientException("Requesting user is not a valid");
-                }else{
+            String requestedUserEmail = updatedClearingRequest.getRequestingUser();
+            if (requestedUserEmail != null) {
+                if (PermissionUtils.isAdmin(sw360User)) {
+                    if (CommonUtils.isNullEmptyOrWhitespace(requestedUserEmail)) {
+                        throw new BadRequestClientException("Requesting user is not a valid");
+                    }
+                    User updatedRequestingUser = restControllerHelper.getUserByEmailOrNull(requestedUserEmail);
+                    if (updatedRequestingUser == null) {
+                        throw new BadRequestClientException("Requesting user is not a valid");
+                    }
                     updatedClearingRequest.setRequestingUser(updatedRequestingUser.getEmail());
+                } else if (!requestedUserEmail.equals(clearingRequest.getRequestingUser())) {
+                    throw new AccessDeniedException("Update not allowed for field Requesting User with user role");
                 }
             }
 
             if (CommonUtils.isNotNullEmptyOrWhitespace(updatedClearingRequest.getRequestedClearingDate())) {
-                if (!clearingRequest.getRequestingUser().equals(sw360User.getEmail())) {
+                if (clearingRequest.getRequestingUser() == null
+                        || !clearingRequest.getRequestingUser().equals(sw360User.getEmail())) {
                     throw new AccessDeniedException("Requested Clearing Date can only be updated by the requesting user");
                 }
                 if (!SW360Utils.isValidDate(clearingRequest.getRequestedClearingDate(), updatedClearingRequest.getRequestedClearingDate(), DateTimeFormatter.ISO_LOCAL_DATE)) {
@@ -619,14 +621,14 @@ public class ClearingRequestController implements RepresentationModelProcessor<R
             }
 
             clearingRequest = this.restControllerHelper.updateClearingRequest(clearingRequest, updatedClearingRequest);
+            clearingRequest.setModifiedOn(System.currentTimeMillis());
 
             String baseURL = restControllerHelper.getBaseUrl(request);
             RequestStatus updateCRStatus = sw360ClearingRequestService.updateClearingRequest(clearingRequest, sw360User, baseURL, projectId);
-            HalResource<ClearingRequest> halClearingRequest = createHalClearingRequestWithAllDetails(clearingRequest, sw360User, true);
-
             if (updateCRStatus == RequestStatus.ACCESS_DENIED) {
                 throw new AccessDeniedException("Edit action is not allowed for this user role");
             }
+            HalResource<ClearingRequest> halClearingRequest = createHalClearingRequestWithAllDetails(clearingRequest, sw360User, true);
 
             return new ResponseEntity<>(halClearingRequest, HttpStatus.OK);
         } catch (IllegalArgumentException e) {

@@ -21,6 +21,7 @@ import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.eclipse.sw360.rest.resourceserver.TestHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.TestRestTemplate;
 import org.springframework.http.HttpHeaders;
@@ -46,6 +47,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class PackageTest extends TestIntegrationBase {
@@ -465,5 +467,46 @@ public class PackageTest extends TestIntegrationBase {
                         String.class);
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+    }
+
+    @Test
+    public void should_ignore_immutable_fields_when_updating_package() throws IOException, TException {
+        package1.setRevision("rev-1");
+        package1.setModifiedBy("admin@sw360.org");
+        package1.setModifiedOn("2023-01-03");
+
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        Map<String, Object> updateData = new LinkedHashMap<>();
+        updateData.put("id", package2.getId());
+        updateData.put("revision", "rev-tampered");
+        updateData.put("type", "project");
+        updateData.put("createdBy", "attacker@sw360.org");
+        updateData.put("createdOn", "1999-01-01");
+        updateData.put("modifiedBy", "attacker@sw360.org");
+        updateData.put("modifiedOn", "1999-01-01");
+        updateData.put("description", "Safe Updated Description");
+
+        HttpEntity<Map<String, Object>> requestEntity = new HttpEntity<>(updateData, headers);
+
+        ResponseEntity<String> response =
+                new TestRestTemplate().exchange("http://localhost:" + port + "/api/packages/" + package1.getId(),
+                        HttpMethod.PATCH,
+                        requestEntity,
+                        String.class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        ArgumentCaptor<Package> captor = ArgumentCaptor.forClass(Package.class);
+        verify(packageServiceMock).updatePackage(captor.capture(), any());
+        Package persisted = captor.getValue();
+        assertEquals(package1.getId(), persisted.getId());
+        assertEquals("rev-1", persisted.getRevision());
+        assertEquals("package", persisted.getType());
+        assertEquals("admin@sw360.org", persisted.getCreatedBy());
+        assertEquals("2023-01-02", persisted.getCreatedOn());
+        assertEquals("admin@sw360.org", persisted.getModifiedBy());
+        assertEquals("2023-01-03", persisted.getModifiedOn());
+        assertEquals("Safe Updated Description", persisted.getDescription());
     }
 }

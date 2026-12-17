@@ -161,12 +161,12 @@ public class PackageController implements RepresentationModelProcessor<Repositor
         Package updatePackage = convertToPackage(reqBodyMap);
         sw360Package = this.restControllerHelper.updatePackage(sw360Package, updatePackage);
         RequestStatus updatePackageStatus = packageService.updatePackage(sw360Package, user);
-        HalResource<Package> halPackage = createHalPackage(sw360Package, user);
         if (updatePackageStatus == RequestStatus.ACCESS_DENIED) {
             throw new AccessDeniedException("Edit action is not allowed for the user. " +
                     "Minimum role required for editing is: " +
                     SW360Utils.readConfig(PACKAGE_PORTLET_WRITE_ACCESS_USER_ROLE, UserGroup.USER));
         }
+        HalResource<Package> halPackage = createHalPackage(sw360Package, user);
         return new ResponseEntity<>(halPackage, HttpStatus.OK);
     }
 

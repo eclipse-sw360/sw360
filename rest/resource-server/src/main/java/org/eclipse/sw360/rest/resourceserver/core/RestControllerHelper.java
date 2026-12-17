@@ -192,6 +192,27 @@ public class RestControllerHelper<T> {
             Release._Fields.CREATED_ON,
             Release._Fields.CREATED_BY
     );
+    private static final Set<Package._Fields> IMMUTABLE_PACKAGE_FIELDS = EnumSet.of(
+            Package._Fields.ID,
+            Package._Fields.REVISION,
+            Package._Fields.TYPE,
+            Package._Fields.CREATED_ON,
+            Package._Fields.CREATED_BY,
+            Package._Fields.MODIFIED_ON,
+            Package._Fields.MODIFIED_BY
+    );
+    private static final Set<ClearingRequest._Fields> IMMUTABLE_CLEARING_REQUEST_FIELDS = EnumSet.of(
+            ClearingRequest._Fields.ID,
+            ClearingRequest._Fields.REVISION,
+            ClearingRequest._Fields.TYPE,
+            ClearingRequest._Fields.PROJECT_ID,
+            ClearingRequest._Fields.PROJECT_BU,
+            ClearingRequest._Fields.TIMESTAMP,
+            ClearingRequest._Fields.TIMESTAMP_OF_DECISION,
+            ClearingRequest._Fields.COMMENTS,
+            ClearingRequest._Fields.RE_OPEN_ON,
+            ClearingRequest._Fields.MODIFIED_ON
+    );
     private static final ImmutableMap<Release._Fields,String> mapOfReleaseFieldsTobeEmbedded = ImmutableMap.of(
             Release._Fields.MODERATORS, "sw360:moderators",
             Release._Fields.ATTACHMENTS, "sw360:attachments",
@@ -813,7 +834,10 @@ public class RestControllerHelper<T> {
     }
 
     public Package updatePackage(Package packageToUpdate, Package requestBodyPackage) {
-        for (Package._Fields field:Package._Fields.values()) {
+        for (Package._Fields field : Package._Fields.values()) {
+            if (IMMUTABLE_PACKAGE_FIELDS.contains(field)) {
+                continue;
+            }
             Object fieldValue = requestBodyPackage.getFieldValue(field);
             if (fieldValue != null) {
                 packageToUpdate.setFieldValue(field, fieldValue);
@@ -823,7 +847,10 @@ public class RestControllerHelper<T> {
     }
 
     public ClearingRequest updateClearingRequest(ClearingRequest crToUpdate, ClearingRequest requestBodyCR) {
-        for(ClearingRequest._Fields field: ClearingRequest._Fields.values()) {
+        for (ClearingRequest._Fields field : ClearingRequest._Fields.values()) {
+            if (IMMUTABLE_CLEARING_REQUEST_FIELDS.contains(field)) {
+                continue;
+            }
             Object fieldValue = requestBodyCR.getFieldValue(field);
             if (fieldValue != null) {
                 crToUpdate.setFieldValue(field, fieldValue);

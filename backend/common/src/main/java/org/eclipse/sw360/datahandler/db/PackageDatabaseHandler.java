@@ -96,6 +96,18 @@ public class PackageDatabaseHandler extends AttachmentAwareDatabaseHandler {
         this.databaseHandlerUtil = new DatabaseHandlerUtil(changeLogsDb);
     }
 
+    PackageDatabaseHandler(PackageRepository packageRepository, ProjectRepository projectRepository,
+            ComponentDatabaseHandler componentDatabaseHandler, DatabaseHandlerUtil databaseHandlerUtil,
+            AttachmentConnector attachmentConnector, AttachmentDatabaseHandler attachmentDatabaseHandler) {
+        super(attachmentDatabaseHandler);
+        this.db = null;
+        this.packageRepository = packageRepository;
+        this.projectRepository = projectRepository;
+        this.componentDatabaseHandler = componentDatabaseHandler;
+        this.databaseHandlerUtil = databaseHandlerUtil;
+        this.attachmentConnector = attachmentConnector;
+    }
+
     public PackageDatabaseHandler(Cloudant client, String dbName, String changeLogsDbName, String attachmentDbName)
             throws MalformedURLException {
 
@@ -264,7 +276,13 @@ public class PackageDatabaseHandler extends AttachmentAwareDatabaseHandler {
             return RequestStatus.NAMINGERROR;
         }
 
-        if (!SW360Utils.isWriteAccessUser(updatedPkg.getCreatedBy(), user, SW360Utils.readConfig(PACKAGE_PORTLET_WRITE_ACCESS_USER_ROLE, UserGroup.USER))) {
+        // Load persisted document before authorization check so a caller cannot spoof createdBy
+        Package actualPkg = packageRepository.get(packageId);
+        if (actualPkg == null) {
+            throw fail(404, String.format("Could not fetch package from database! id = %s", packageId));
+        }
+
+        if (!SW360Utils.isWriteAccessUser(actualPkg.getCreatedBy(), user, SW360Utils.readConfig(PACKAGE_PORTLET_WRITE_ACCESS_USER_ROLE, UserGroup.USER))) {
             log.error(String.format("User %s does not have write access to package: %s ", user.getEmail(), packageId));
             return RequestStatus.ACCESS_DENIED;
         }
@@ -293,11 +311,6 @@ public class PackageDatabaseHandler extends AttachmentAwareDatabaseHandler {
 
         // Prepare package for database
         preparePackage(updatedPkg);
-        // Get actual document for members that should not change
-        Package actualPkg = packageRepository.get(packageId);
-        if (actualPkg == null) {
-            throw fail(404, String.format("Could not fetch package from database! id = %s", packageId));
-        }
 
         if (changeWouldResultInDuplicate(actualPkg, updatedPkg)) {
             return RequestStatus.DUPLICATE;
