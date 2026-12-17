@@ -28,6 +28,7 @@ import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.couchdb.lucene.NouveauLuceneAwareDatabaseConnector;
+import org.eclipse.sw360.datahandler.permissions.ProjectPermissions;
 import org.eclipse.sw360.datahandler.resourcelists.PaginationParameterException;
 import org.eclipse.sw360.datahandler.resourcelists.PaginationResult;
 import org.eclipse.sw360.datahandler.resourcelists.ResourceClassNotFoundException;
@@ -266,10 +267,15 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
     ) throws TException {
         User user = restControllerHelper.getSw360UserFromAuthentication(); // Project
         Set<Project> sw360Projects = componentService.getProjectsByComponentId(id, user);
+        // Projects that are only reachable thanks to an ADMIN/security-user visibility
+        // override must still be reported as restricted, not visible, in this widget.
+        Set<Project> genuinelyVisibleProjects = sw360Projects.stream()
+                .filter(ProjectPermissions.isVisibleExcludingAdminOverride(user)::test)
+                .collect(Collectors.toSet());
         Set<Component> sw360Components = componentService.getUsingComponentsForComponent(id, user);
 
         List<EntityModel> resources = new ArrayList<>();
-        sw360Projects.forEach(p -> {
+        genuinelyVisibleProjects.forEach(p -> {
             Project embeddedProject = restControllerHelper.convertToEmbeddedProject(p);
             resources.add(EntityModel.of(embeddedProject));
         });
@@ -280,7 +286,7 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
         });
 
         RestrictedResource restrictedResource = new RestrictedResource();
-        restrictedResource.setProjects(componentService.countProjectsByComponentId(id, user) - sw360Projects.size());
+        restrictedResource.setProjects(componentService.countProjectsByComponentId(id, user) - genuinelyVisibleProjects.size());
         resources.add(EntityModel.of(restrictedResource));
 
         CollectionModel<EntityModel> finalResources = CollectionModel.of(resources);

@@ -50,6 +50,7 @@ import org.apache.thrift.TException;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
+import org.eclipse.sw360.datahandler.permissions.ProjectPermissions;
 import org.eclipse.sw360.datahandler.resourcelists.PaginationParameterException;
 import org.eclipse.sw360.datahandler.resourcelists.PaginationResult;
 import org.eclipse.sw360.datahandler.resourcelists.ResourceClassNotFoundException;
@@ -482,10 +483,15 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
             throws TException {
         User user = restControllerHelper.getSw360UserFromAuthentication(); // Project
         Set<org.eclipse.sw360.datahandler.thrift.projects.Project> sw360Projects = releaseService.getProjectsByRelease(id, user);
+        // Projects that are only reachable thanks to an ADMIN/security-user visibility
+        // override must still be reported as restricted, not visible, in this widget.
+        Set<org.eclipse.sw360.datahandler.thrift.projects.Project> genuinelyVisibleProjects = sw360Projects.stream()
+                .filter(ProjectPermissions.isVisibleExcludingAdminOverride(user)::test)
+                .collect(Collectors.toSet());
         Set<org.eclipse.sw360.datahandler.thrift.components.Component> sw360Components = releaseService.getUsingComponentsForRelease(id, user);
 
         List<EntityModel> resources = new ArrayList<>();
-        sw360Projects.forEach(p -> {
+        genuinelyVisibleProjects.forEach(p -> {
             Project embeddedProject = restControllerHelper.convertToEmbeddedProject(p);
             resources.add(EntityModel.of(embeddedProject));
         });
@@ -496,7 +502,7 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         });
 
         RestrictedResource restrictedResource = new RestrictedResource();
-        restrictedResource.setProjects(releaseService.countProjectsByReleaseId(id) - sw360Projects.size());
+        restrictedResource.setProjects(releaseService.countProjectsByReleaseId(id) - genuinelyVisibleProjects.size());
         resources.add(EntityModel.of(restrictedResource));
 
         CollectionModel<EntityModel> finalResources = restControllerHelper.createResources(resources);
