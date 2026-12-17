@@ -119,8 +119,10 @@ public class FossologyAdminController implements RepresentationModelProcessor<Re
         try {
             sw360FossologyAdminServices.saveConfig(sw360User, url, folderId, token,
                     downloadTimeout, downloadTimeoutUnit);
-        } catch (BadRequestClientException | ResourceNotFoundException | AccessDeniedException | SW360Exception e) {
+        } catch (BadRequestClientException | ResourceNotFoundException | AccessDeniedException e) {
             throw e;
+        } catch (SW360Exception e) {
+            throw new BadRequestClientException(e.getWhy(), e);
         } catch (Exception e) {
             throw new SW360Exception(e.getMessage());
         }

@@ -101,7 +101,7 @@ class FossologyAdminTest extends TestIntegrationBase {
     }
 
     @Test
-    void shouldReturnInternalServerError_whenSaveConfigThrowsSW360Exception() throws IOException, TException {
+    void shouldReturnBadRequest_whenSaveConfigThrowsSW360Exception() throws IOException, TException {
         doThrow(new org.eclipse.sw360.datahandler.thrift.SW360Exception("Backend failure"))
                 .when(fossologyAdminServices).saveConfig(any(), any(), any(), any(), any(), any());
 
@@ -113,7 +113,7 @@ class FossologyAdminTest extends TestIntegrationBase {
                 new HttpEntity<>(Map.of("url", "http://test", "folderId", "1", "token", "t"), headers),
                 String.class);
 
-        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test
