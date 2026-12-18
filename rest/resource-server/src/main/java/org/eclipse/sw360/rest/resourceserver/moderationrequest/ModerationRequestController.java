@@ -358,6 +358,11 @@ public class ModerationRequestController implements RepresentationModelProcessor
         }
 
         ModerationState moderationStatus;
+        if (patch.getAction() == null) {
+            throw new BadRequestClientException(
+                    "Action is required. It should be `" +
+                            Arrays.asList(ModerationPatch.ModerationAction.values()) + "`.");
+        }
         switch (patch.getAction()) {
             case ACCEPT:
                 moderationStatus = sw360ModerationRequestService.acceptRequest(moderationRequest, patch.getComment(),
