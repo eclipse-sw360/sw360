@@ -322,6 +322,14 @@ public class ProjectHandler implements ProjectService.Iface {
     }
 
     @Override
+    public RequestSummary importProjectSbom(User user, String attachmentContentId, String format, String baBl)
+            throws SW360Exception {
+        assertId(attachmentContentId);
+        assertUser(user);
+        return handler.importProjectSbom(user, attachmentContentId, format, baBl);
+    }
+
+    @Override
     public RequestSummary importCycloneDxFromAttachmentContent(User user, String attachmentContentId, String projectId)
             throws SW360Exception {
         assertId(attachmentContentId);

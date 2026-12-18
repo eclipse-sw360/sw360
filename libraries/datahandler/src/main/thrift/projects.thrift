@@ -192,6 +192,7 @@ struct Project {
     205: optional string modifiedOn, // Last Modified Date YYYY-MM-dd
 
     206: optional string releaseRelationNetwork, // For configuration enable.flexible.project.release.relationship = true
+    207: optional string baBl,
 }
 
 struct ProjectLink {
@@ -283,6 +284,7 @@ struct ProjectDTO{
     5: optional string description,
     6: optional string version,
     7: optional string domain,
+    207: optional string baBl,
 
     // information from external data sources
     9: optional map<string, string> externalIds,
@@ -379,6 +381,7 @@ struct SW360ReportBean {
     59: string additionalData;
     60: string attachmentAuthor;
     61: bool luceneSearch;
+    62: optional string baBl;
 }
 
 service ProjectService {
@@ -675,7 +678,9 @@ service ProjectService {
     /**
      * parse a bom file and write the information to SW360
      **/
-    RequestSummary importBomFromAttachmentContent(1: User user, 2:string attachmentContentId);
+    RequestSummary importBomFromAttachmentContent(1: User user, 2:string attachmentContentId) throws (1: SW360Exception exp);
+
+    RequestSummary importProjectSbom(1: User user, 2: string attachmentContentId, 3: string format, 4: string baBl) throws (1: SW360Exception exp);
 
     /**
      * Parse a CycloneDx SBoM file (XML or JSON) and write the information to SW360 as Project / Component / Release / Package

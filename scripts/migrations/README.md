@@ -2,6 +2,67 @@
 
 This folder contains scripts which implement the database migrations.
 
+## Project BA BL migration (065)
+
+Deploy the updated backend consumers and frontend together, with project writes
+paused during cutover. Never migrate while older services can rewrite projects
+without understanding `baBl`. In Frontend Configurations, configure the approved
+**Project BA BL Options** and the exact **BA BL legacy Additional Data keys**.
+These are `ui.project.ba.bl` and `ui.project.ba.bl.legacy.keys`; both use the
+existing JSON-array-as-string configuration format. With no options configured
+BA BL is switched off: the field is not required and not validated.
+
+Create a private mapping file outside the repository, using the real source data:
+
+```json
+{
+  "legacyKeys": ["BA BL"],
+  "values": {"SHS DI DnA": "SHS DI DnA"}
+}
+```
+
+Keys and historical values match exactly. This is an example, not an approved
+production mapping. An empty `values` object can be used for the initial inventory.
+Only reserved keys are eligible. The script uses Python 3 standard-library modules
+and reads connection settings from the supplied properties file (or COUCHDB
+environment overrides); it never prints credentials.
+
+```sh
+python3 scripts/migrations/065_migrate_project_ba_bl.py \
+  --properties /etc/sw360/couchdb.properties --mapping /secure/ba-bl-map.json \
+  --report /secure/ba-bl-dry-run.jsonl
+```
+
+Review the private report for exact legacy values, missing/blank data, unmapped
+values, conflicts and pending moderation. Resolve pending project moderation
+requests involving legacy entries before migrating those projects. Historical
+moderation records are not rewritten. Rerun with a new report path after fixes.
+Take a full CouchDB backup before applying:
+
+```sh
+python3 scripts/migrations/065_migrate_project_ba_bl.py \
+  --properties /etc/sw360/couchdb.properties --mapping /secure/ba-bl-map.json \
+  --report /secure/ba-bl-applied.jsonl --apply --backup /secure/ba-bl-originals.jsonl
+```
+
+The default is read-only. Apply uses batches of 100, preserves `_rev` for conflict
+detection, durably backs up originals before writing, and checks every bulk
+result. Reports/backups are created exclusively with owner-only permissions.
+Exit code 1 indicates errors or unresolved records; reruns skip migrated entries.
+Do not run this against a live database without explicit operator approval.
+
+Afterwards verify field values, unrelated metadata, report counts and search
+results before reopening writes. Backend validation prevents adding/changing
+reserved legacy keys, including through moderation approval.
+
+For rollback, pause writes and reconcile the applied report against the backup.
+Restore only documents still at the revisions recorded as successfully migrated;
+resolve later edits manually rather than overwriting them. Restore the original
+BA BL and Additional Data fields using each current revision. Do not blindly
+replay full backed-up documents or downgrade services while new-field data exists.
+
+Pure migration checks: `python3 -m unittest discover -s scripts/migrations -p test_project_ba_bl.py`.
+
 The scripts are written in `python2` and depend on `python2-couchdb`. The couchdb has to run and be accessible on `localhost:5984`.
 
 From release 16.0.0 onwards python2 is not supported.All migration scripts form release 16.0.0 onwards are in python3. To adapt the migrate scripts to be Python 3 compatible, you need to change the print statement to a print() function. Because in Python 2, print is a statement and can be used without parentheses. However, in Python 3, print is a function and therefore always requires parentheses. Try modifying print "CR Id: " + cr.get("_id") like this: print("CR Id: " + str(cr.get("_id"))).

@@ -14,6 +14,8 @@ package org.eclipse.sw360.datahandler.common;
 import java.util.Set;
 
 public class SW360ConfigKeys {
+    public static final String UI_PROJECT_BA_BL = "ui.project.ba.bl";
+    public static final String UI_PROJECT_BA_BL_LEGACY_KEYS = "ui.project.ba.bl.legacy.keys";
 
     // This property is used to enable the tab SPDX Document feature
     public static final String SPDX_DOCUMENT_ENABLED = "spdx.document.enabled";
@@ -156,6 +158,7 @@ public class SW360ConfigKeys {
 
     // List of all known config keys
     public static final Set<String> ALL_KNOWN_CONFIG_KEYS = Set.of(
+            UI_PROJECT_BA_BL, UI_PROJECT_BA_BL_LEGACY_KEYS,
             SPDX_DOCUMENT_ENABLED, IS_COMPONENT_VISIBILITY_RESTRICTION_ENABLED,
             USE_LICENSE_INFO_FROM_FILES, MAINLINE_STATE_ENABLED_FOR_USER, IS_STORE_ATTACHMENT_TO_FILE_SYSTEM_ENABLED,
             ATTACHMENT_DELETE_NO_OF_DAYS, ATTACHMENT_STORE_FILE_SYSTEM_LOCATION,

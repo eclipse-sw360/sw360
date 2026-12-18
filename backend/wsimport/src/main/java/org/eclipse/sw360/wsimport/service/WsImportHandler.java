@@ -18,6 +18,7 @@ import org.eclipse.sw360.wsimport.rest.WsImportService;
 import org.eclipse.sw360.wsimport.thrift.ThriftUploader;
 import org.eclipse.sw360.wsimport.utility.TranslationConstants;
 import org.apache.thrift.TException;
+import org.eclipse.sw360.datahandler.common.ProjectBaBl;
 import org.eclipse.sw360.datahandler.thrift.importstatus.ImportStatus;
 import org.eclipse.sw360.datahandler.thrift.projectimport.ProjectImportService;
 import org.eclipse.sw360.datahandler.thrift.projectimport.RemoteCredentials;
@@ -36,13 +37,14 @@ public class WsImportHandler implements ProjectImportService.Iface {
     private static final Logger LOGGER = LogManager.getLogger(WsImportHandler.class);
 
     @Override
-    public synchronized ImportStatus importData(List<String> projectTokens, User user, TokenCredentials tokenCredentials) throws TException, JsonSyntaxException {
+    public synchronized ImportStatus importData(List<String> projectTokens, User user, TokenCredentials tokenCredentials, String baBl) throws TException, JsonSyntaxException {
+        String selection = ProjectBaBl.validateSelection(baBl);
         List<WsProject> toImport = projectTokens
                 .stream()
                 .map(t -> new WsImportService().getWsProject(t, tokenCredentials))
                 .collect(Collectors.toList());
 
-        return new ThriftUploader().importWsProjects(toImport, user, tokenCredentials);
+        return new ThriftUploader().importWsProjects(toImport, user, tokenCredentials, selection);
     }
 
     @Override

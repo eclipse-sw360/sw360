@@ -12,6 +12,7 @@
 package org.eclipse.sw360.spdx;
 
 import com.google.gson.Gson;
+import org.eclipse.sw360.datahandler.common.ProjectBaBl;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.db.DatabaseHandlerUtil;
@@ -68,6 +69,11 @@ public class SpdxBOMImporter {
     private static final Logger log = LogManager.getLogger(SpdxBOMImporter.class);
     private static final Gson GSON = new Gson();
     private final SpdxBOMImporterSink sink;
+    private String baBl;
+
+    public void setBaBl(String baBl) {
+        this.baBl = baBl;
+    }
 
     public SpdxBOMImporter(SpdxBOMImporterSink sink) {
         this.sink = sink;
@@ -949,6 +955,7 @@ public class SpdxBOMImporter {
             final SpdxPackage spdxPackage = (SpdxPackage) spdxElement;
 
             final Project project = creatProjectFromSpdxPackage(spdxPackage);
+            project.setBaBl(ProjectBaBl.validateSelection(baBl));
 
             final Relationship[] relationships = spdxPackage.getRelationships().toArray(new Relationship[spdxPackage.getRelationships().size()]);
             List<SpdxBOMImporterSink.Response> releases = new ArrayList<>();

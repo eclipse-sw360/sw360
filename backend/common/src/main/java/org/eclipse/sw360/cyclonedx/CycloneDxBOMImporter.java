@@ -114,6 +114,11 @@ public class CycloneDxBOMImporter {
     private static final Predicate<ExternalReference.Type> typeFilter = Type.VCS::equals;
 
     private final ProjectDatabaseHandler projectDatabaseHandler;
+    private String baBl;
+
+    public void setBaBl(String baBl) {
+        this.baBl = baBl;
+    }
     private final ComponentDatabaseHandler componentDatabaseHandler;
     private final PackageDatabaseHandler packageDatabaseHandler;
     private final User user;
@@ -413,6 +418,7 @@ public class CycloneDxBOMImporter {
                 log.info("reusing existing project: " + projectId);
             } else {
                 project = createProject(compMetadata);
+                project.setBaBl(ProjectBaBl.validateSelection(baBl));
                 projectAddSummary = projectDatabaseHandler.addProject(project, user);
                 addStatus = projectAddSummary.getRequestStatus();
 

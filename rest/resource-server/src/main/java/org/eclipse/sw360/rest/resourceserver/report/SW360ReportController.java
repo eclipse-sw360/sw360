@@ -164,6 +164,8 @@ public class SW360ReportController implements RepresentationModelProcessor<Repos
             @RequestParam(value = "clearingStatus", required = false) ProjectClearingState projectClearingState,
             @Parameter(description = "Filter projects by additional data. Applies to module=projects export.")
             @RequestParam(value = "additionalData", required = false) String additionalData,
+            @Parameter(description = "Exact BA BL filter for project export")
+            @RequestParam(value = "baBl", required = false) String baBl,
             @Parameter(description = "Use Lucene search for filtering. Applies to module=projects export.")
             @RequestParam(value = "luceneSearch", required = false, defaultValue = "false") boolean luceneSearch,
             HttpServletResponse response
@@ -178,6 +180,7 @@ public class SW360ReportController implements RepresentationModelProcessor<Repos
                 template, externalIds, withSubProject, bomType, selectedRelRelationship, fmt,
                 name, type, group, tag, version, projectResponsible, projectState, projectClearingState,
                 additionalData, luceneSearch, selectedProjectRelationship);
+        reportBean.setBaBl(baBl);
         if (SW360Constants.PROJECTS.equalsIgnoreCase(module)) {
             getProjectReports(response, sw360User, module, projectId, reportBean);
         } else if (SW360Constants.COMPONENTS.equalsIgnoreCase(module)) {

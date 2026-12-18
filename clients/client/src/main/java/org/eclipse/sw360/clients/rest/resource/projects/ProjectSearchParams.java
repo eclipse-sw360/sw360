@@ -51,12 +51,14 @@ public final class ProjectSearchParams {
      * The tag criterion for the search.
      */
     private final String tag;
+    private final String baBl;
 
     private ProjectSearchParams(Builder builder) {
         name = builder.name;
         type = builder.type;
         businessUnit = builder.businessUnit;
         tag = builder.tag;
+        baBl = builder.baBl;
     }
 
     /**
@@ -96,6 +98,10 @@ public final class ProjectSearchParams {
         return tag;
     }
 
+    public String getBaBl() {
+        return baBl;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
@@ -104,12 +110,13 @@ public final class ProjectSearchParams {
         return Objects.equals(getName(), params.getName()) &&
                 getType() == params.getType() &&
                 Objects.equals(getBusinessUnit(), params.getBusinessUnit()) &&
-                Objects.equals(getTag(), params.getTag());
+                Objects.equals(getTag(), params.getTag()) &&
+                Objects.equals(getBaBl(), params.getBaBl());
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(getName(), getType(), getBusinessUnit(), getTag());
+        return Objects.hash(getName(), getType(), getBusinessUnit(), getTag(), getBaBl());
     }
 
     @Override
@@ -162,6 +169,12 @@ public final class ProjectSearchParams {
          * Tag to search for.
          */
         private String tag;
+        private String baBl;
+
+        public Builder withBaBl(String baBl) {
+            this.baBl = baBl;
+            return this;
+        }
 
         /**
          * Private constructor to prevent direct instantiation.

@@ -439,6 +439,7 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
         }
 
         // Prepare project for database
+        ProjectBaBl.validate(project, null);
         prepareProject(project);
         if(isDuplicate(project)) {
             final AddDocumentRequestSummary addDocumentRequestSummary = new AddDocumentRequestSummary()
@@ -498,13 +499,11 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
             return RequestStatus.NAMINGERROR;
         }
 
-        // Prepare project for database
-        prepareProject(project);
-
         Project actual = repository.get(project.getId());
-
         assertNotNull(project);
         assertNotNull(actual);
+        ProjectBaBl.validate(project, actual);
+        prepareProject(project);
 
         DatabaseHandlerUtil.saveAttachmentInFileSystem(attachmentConnector, actual.getAttachments(),
                 project.getAttachments(), user.getEmail(), project.getId());
@@ -2466,6 +2465,23 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
     }
 
     public RequestSummary importBomFromAttachmentContent(User user, String attachmentContentId) throws SW360Exception {
+        return importBomFromAttachmentContent(user, attachmentContentId, null);
+    }
+
+    public RequestSummary importProjectSbom(User user, String attachmentContentId, String format, String baBl)
+            throws SW360Exception {
+        String selection = ProjectBaBl.validateSelection(baBl);
+        if ("SPDX".equalsIgnoreCase(format)) {
+            return importBomFromAttachmentContent(user, attachmentContentId, selection);
+        }
+        if ("CycloneDX".equalsIgnoreCase(format)) {
+            return importCycloneDxFromAttachmentContent(user, attachmentContentId, "", true, selection);
+        }
+        throw new SW360Exception("Unsupported SBOM format").setErrorCode(400);
+    }
+
+    private RequestSummary importBomFromAttachmentContent(User user, String attachmentContentId, String baBl) throws SW360Exception {
+        String selection = ProjectBaBl.validateSelection(baBl);
         final AttachmentContent attachmentContent = attachmentConnector.getAttachmentContent(attachmentContentId);
         final Duration timeout = Duration.durationOf(30, TimeUnit.SECONDS);
         try {
@@ -2473,6 +2489,7 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
             try (final InputStream inputStream = attachmentStreamConnector.unsafeGetAttachmentStream(attachmentContent)) {
                 final SpdxBOMImporterSink spdxBOMImporterSink = new SpdxBOMImporterSink(user, this, componentDatabaseHandler);
                 final SpdxBOMImporter spdxBOMImporter = new SpdxBOMImporter(spdxBOMImporterSink);
+                spdxBOMImporter.setBaBl(selection);
                 return spdxBOMImporter.importSpdxBOMAsProject(inputStream, attachmentContent, user);
             }
         } catch (IOException e) {
@@ -2485,6 +2502,14 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
     }
 
     public RequestSummary importCycloneDxFromAttachmentContent(User user, String attachmentContentId, String projectId, boolean doNotReplacePackageAndRelease) throws SW360Exception {
+        return importCycloneDxFromAttachmentContent(user, attachmentContentId, projectId, doNotReplacePackageAndRelease, null);
+    }
+
+    private RequestSummary importCycloneDxFromAttachmentContent(User user, String attachmentContentId, String projectId,
+            boolean doNotReplacePackageAndRelease, String baBl) throws SW360Exception {
+        if (CommonUtils.isNullEmptyOrWhitespace(projectId)) {
+            baBl = ProjectBaBl.validateSelection(baBl);
+        }
         final AttachmentContent attachmentContent = attachmentConnector.getAttachmentContent(attachmentContentId);
         final Duration timeout = Duration.durationOf(30, TimeUnit.SECONDS);
         try {
@@ -2493,6 +2518,7 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
                     .unsafeGetAttachmentStream(attachmentContent)) {
                 final CycloneDxBOMImporter cycloneDxBOMImporter = new CycloneDxBOMImporter(this,
                         componentDatabaseHandler, packageDatabaseHandler, attachmentConnector, user);
+                cycloneDxBOMImporter.setBaBl(baBl);
                 return cycloneDxBOMImporter.importFromBOM(inputStream, attachmentContent, projectId, user, doNotReplacePackageAndRelease);
             }
         } catch (IOException e) {
@@ -3277,6 +3303,9 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
             }
             if (CommonUtils.isNotNullEmptyOrWhitespace(reportBean.getAdditionalData())) {
                 filterMap.put(Project._Fields.ADDITIONAL_DATA.getFieldName(), CommonUtils.splitToSet(reportBean.getAdditionalData()));
+            }
+            if (CommonUtils.isNotNullEmptyOrWhitespace(reportBean.getBaBl())) {
+                filterMap.put(Project._Fields.BA_BL.getFieldName(), Collections.singleton(reportBean.getBaBl().strip()));
             }
             if (CommonUtils.isNotNullEmptyOrWhitespace(reportBean.getAttachmentAuthor())) {
                 filterMap.put(SW360Constants.PROJECT_FILTER_KEY_ATTACHMENT_CREATED_BY, Collections.singleton(reportBean.getAttachmentAuthor()));

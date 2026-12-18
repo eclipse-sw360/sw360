@@ -280,6 +280,8 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @RequestParam(value = "clearingStatus", required = false) ProjectClearingState projectClearingState,
             @Parameter(description = "The additionalData of the project")
             @RequestParam(value = "additionalData", required = false) String additionalData,
+            @Parameter(description = "Exact BA BL value")
+            @RequestParam(value = "baBl", required = false) String baBl,
             @Parameter(description = "Filter by attachment author email (createdBy field of attachments)")
             @RequestParam(value = "attachmentAuthor", required = false) String attachmentAuthor,
             @Parameter(description = "A generic filter which searches [id, name, description, tag and projectResponsible]." +
@@ -297,6 +299,9 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                 name, tag, projectType, group, version, projectResponsible,
                 projectState, projectClearingState, additionalData, attachmentAuthor
         );
+        if (CommonUtils.isNotNullEmptyOrWhitespace(baBl)) {
+            filterMap.put(Project._Fields.BA_BL.getFieldName(), Collections.singleton(baBl.strip()));
+        }
 
         if (CommonUtils.isNotNullEmptyOrWhitespace(searchText) && !filterMap.isEmpty()) {
             throw new BadRequestClientException("Use either only \"searchText\" or other filters, not both.");
@@ -2932,9 +2937,12 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
     public ResponseEntity<?> importSBOM(
             @Parameter(description = "Type of SBOM", example = "SPDX")
             @RequestParam(value = "type", required = true) String type,
+            @Parameter(description = "Configured BA BL for the new project", required = true)
+            @RequestParam(value = "baBl", required = false) String baBl,
             @Parameter(description = "SBOM file")
             @RequestBody MultipartFile file
     ) throws TException {
+        baBl = projectService.validateBaBl(baBl);
         final User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         Attachment attachment = null;
         final RequestSummary requestSummary;
@@ -2953,14 +2961,14 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
         }
 
         if (type.equalsIgnoreCase("SPDX")) {
-            requestSummary = projectService.importSPDX(sw360User, attachment.getAttachmentContentId());
+            requestSummary = projectService.importProjectSbom(sw360User, attachment.getAttachmentContentId(), type, baBl);
 
             if (!(requestSummary.getRequestStatus() == RequestStatus.SUCCESS)) {
                 throw new BadRequestClientException((requestSummary.getMessage()!=null)? requestSummary.getMessage() : "Invalid SBOM file");
             }
             projectId = requestSummary.getMessage();
         } else {
-            requestSummary = projectService.importCycloneDX(sw360User, attachment.getAttachmentContentId(), "", true);
+            requestSummary = projectService.importProjectSbom(sw360User, attachment.getAttachmentContentId(), type, baBl);
 
             if (requestSummary.getRequestStatus() == RequestStatus.FAILURE) {
                 throw new BadRequestClientException((requestSummary.getMessage()!=null)? requestSummary.getMessage() : "Invalid SBOM file");

@@ -13,6 +13,7 @@ package org.eclipse.sw360.wsimport.thrift;
 
 import com.google.common.collect.ImmutableSet;
 import com.google.gson.JsonSyntaxException;
+import org.eclipse.sw360.datahandler.common.ProjectBaBl;
 import org.eclipse.sw360.datahandler.thrift.ProjectReleaseRelationship;
 import org.eclipse.sw360.wsimport.domain.*;
 import org.eclipse.sw360.wsimport.entitytranslation.WsLibraryToSw360ComponentTranslator;
@@ -78,6 +79,11 @@ public class ThriftUploader {
     }
 
     protected ProjectImportResult createProject(WsProject wsProject, User sw360User, TokenCredentials tokenCredentials) throws TException, JsonSyntaxException {
+        return createProject(wsProject, sw360User, tokenCredentials, null);
+    }
+
+    protected ProjectImportResult createProject(WsProject wsProject, User sw360User, TokenCredentials tokenCredentials, String baBl) throws TException, JsonSyntaxException {
+        String selection = ProjectBaBl.validateSelection(baBl);
         LOGGER.info("Try to import whitesource project: " + wsProject.getProjectName());
         LOGGER.info("Sw360-User: " + sw360User.email);
 
@@ -93,6 +99,7 @@ public class ThriftUploader {
         }
 
         Project sw360Project = projectToProjectTranslator.apply(wsProject);
+        sw360Project.setBaBl(selection);
         Set<ReleaseRelation> releases = createReleases(wsProject, sw360User, tokenCredentials);
         sw360Project.setProjectResponsible(sw360User.getEmail());
 
@@ -124,6 +131,10 @@ public class ThriftUploader {
     }
 
     public ImportStatus importWsProjects(Collection<WsProject> wsProjects, User sw360User, TokenCredentials tokenCredentials) {
+        return importWsProjects(wsProjects, sw360User, tokenCredentials, null);
+    }
+
+    public ImportStatus importWsProjects(Collection<WsProject> wsProjects, User sw360User, TokenCredentials tokenCredentials, String baBl) {
         List<String> successfulIds = new ArrayList<>();
         Map<String, String> failedIds = new HashMap<>();
         ImportStatus wsImportStatus = new ImportStatus().setRequestStatus(RequestStatus.SUCCESS);
@@ -131,7 +142,7 @@ public class ThriftUploader {
         for (WsProject wsProject : wsProjects) {
             ProjectImportResult projectImportResult;
             try{
-                projectImportResult = createProject(wsProject, sw360User, tokenCredentials);
+                projectImportResult = createProject(wsProject, sw360User, tokenCredentials, baBl);
             } catch (TException e){
                 LOGGER.error("Error when creating the project", e);
                 wsImportStatus.setRequestStatus(RequestStatus.FAILURE);

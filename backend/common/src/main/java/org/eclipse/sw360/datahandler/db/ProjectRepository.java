@@ -327,6 +327,8 @@ public class ProjectRepository extends SummaryAwareRepository<Project> {
                 new String[] {Project._Fields.TYPE.getFieldName(), Project._Fields.CREATED_ON.getFieldName()}, db);
         createIndex(PAGINATION_IDX, "byTypePagination",
                 new String[] {"type", "_id"}, db);
+        createPartialTypeIndex("ProjectBaBlIdx", "byBaBl", "project",
+                new String[] {"baBl", "name"}, db);
 
         createIndex(PROJECT_BY_ALL_IDX, "projByAll", new String[] {
                 Project._Fields.NAME.getFieldName(),

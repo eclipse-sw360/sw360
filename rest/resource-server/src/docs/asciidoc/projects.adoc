@@ -13,6 +13,48 @@
 
 The Projects resource is used to create and list projects.
 
+==== BA BL
+
+BA BL is an optional feature and is switched off by default. It is switched on
+by configuring at least one option in `ui.project.ba.bl`. While the list is
+empty, `baBl` is neither required nor validated and existing behaviour is
+unchanged.
+
+Once options are configured, new projects require a nonblank `baBl` string
+selected from `ui.project.ba.bl`.
+This applies to normal creation, network creation, duplication and imports.
+`baBl` is distinct from `businessUnit` and does not change visibility permissions.
+Missing or unconfigured selections return HTTP 400; an invalid configuration
+returns HTTP 503.
+
+Administrators maintain the list through
+`PATCH /api/configurations/container/UI_CONFIGURATION`, for example:
+
+[source,json]
+----
+{"ui.project.ba.bl": "[\"SHS DI DnA\"]"}
+----
+
+The example is not an organization-wide default. Lists contain unique, nonblank
+strings; surrounding whitespace is trimmed. No default option is selected.
+Existing missing or retired values may remain unchanged during unrelated edits;
+assigning, changing or clearing a value is validated against the current list.
+Retired values remain visible but cannot be selected for a new project.
+
+`GET /api/projects?baBl=...` and project report requests accept an exact `baBl`
+filter. Additional Data searches no longer match migrated BA BL entries.
+The project Nouveau index includes a keyword field and the repository installs
+a project-only `baBl,name` Mango index; plan for index rebuild time on deployment.
+
+When BA BL is switched on, project-creating `POST /api/projects/import/SBOM`
+requests must supply `baBl` alongside `type` and the file. Existing-project CycloneDX reimports preserve BA BL.
+Thrift consumers use `ProjectService.importProjectSbom(user, attachmentContentId,
+format, baBl)` for creation. When BA BL is switched on, legacy creation-import
+methods without BA BL reject the request. WhiteSource `ProjectImportService.importData` takes an additional
+`baBl` argument. Rebuild Thrift consumers with the updated definitions.
+
+See `scripts/migrations/README.md` for migration and coordinated rollout.
+
 
 [[resources-projects-list]]
 ==== Listing projects

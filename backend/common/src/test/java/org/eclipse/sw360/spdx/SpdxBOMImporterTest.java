@@ -15,20 +15,22 @@ import org.eclipse.sw360.datahandler.thrift.components.Component;
 import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
 import org.eclipse.sw360.datahandler.thrift.users.User;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
-import org.mockito.junit.MockitoJUnitRunner;
+import org.mockito.MockitoAnnotations;
+import org.mockito.MockedStatic;
+import org.eclipse.sw360.datahandler.common.SW360Utils;
+import org.eclipse.sw360.datahandler.common.SW360ConfigKeys;
 
 import java.io.InputStream;
 
-import static org.junit.Assert.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.*;
 
-@RunWith(MockitoJUnitRunner.class)
 public class SpdxBOMImporterTest {
 
     private InputStream inputStream;
@@ -38,19 +40,27 @@ public class SpdxBOMImporterTest {
     private SpdxBOMImporterSink spdxBOMImporterSink;
 
     private SpdxBOMImporter spdxBOMImporter;
+    private MockedStatic<SW360Utils> configuration;
+    private AutoCloseable mocks;
 
     @Mock
     private User user;
 
-    @Before
+    @BeforeEach
     public void before() throws Exception {
+        mocks = MockitoAnnotations.openMocks(this);
+        configuration = mockStatic(SW360Utils.class, CALLS_REAL_METHODS);
+        configuration.when(() -> SW360Utils.getConfigByKey(SW360ConfigKeys.UI_PROJECT_BA_BL))
+                .thenReturn("[\"SHS DI DnA\"]");
         spdxBOMImporter = new SpdxBOMImporter(spdxBOMImporterSink);
+        spdxBOMImporter.setBaBl("SHS DI DnA");
 
         inputStream = getClass()
              .getClassLoader().getResourceAsStream("bom.spdx.rdf");
 
         when(spdxBOMImporterSink.addProject(any(Project.class))).then(i -> {
             Project project = i.getArgument(0);
+            assertEquals("SHS DI DnA", project.getBaBl());
             return new SpdxBOMImporterSink.Response(project.getName() + "-" + project.getVersion());
         });
         when(spdxBOMImporterSink.addRelease(any(Release.class))).then(i -> {
@@ -70,8 +80,10 @@ public class SpdxBOMImporterTest {
         attachmentContent.setId("attachmentContentId");
     }
 
-    @After
+    @AfterEach
     public void after() throws Exception {
+        if (configuration != null) configuration.close();
+        if (mocks != null) mocks.close();
         if(inputStream != null) {
             inputStream.close();
         }

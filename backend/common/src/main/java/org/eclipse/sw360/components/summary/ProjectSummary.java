@@ -48,6 +48,7 @@ public class ProjectSummary extends DocumentSummary<Project> {
     }
 
     protected static void setDefaultFields(Project document, Project copy) {
+        copyField(document, copy, _Fields.BA_BL);
         copyField(document, copy, _Fields.ID);
         copyField(document, copy, _Fields.NAME);
         copyField(document, copy, _Fields.DESCRIPTION);
@@ -56,6 +57,7 @@ public class ProjectSummary extends DocumentSummary<Project> {
     }
 
     protected static void setFieldsForAccessibleLinkedProject(Project document, Project copy) {
+        copyField(document, copy, _Fields.BA_BL);
         copyField(document, copy, _Fields.ID);
         copyField(document, copy, _Fields.NAME);
         copyField(document, copy, _Fields.DESCRIPTION);

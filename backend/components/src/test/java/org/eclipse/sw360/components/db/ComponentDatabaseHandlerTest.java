@@ -16,6 +16,7 @@ import com.google.common.collect.ImmutableSet;
 import org.eclipse.sw360.datahandler.TestUtils;
 import org.eclipse.sw360.datahandler.cloudantclient.DatabaseConnectorCloudant;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
+import org.eclipse.sw360.datahandler.common.SW360ConfigKeys;
 import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.common.DatabaseSettingsTest;
 import org.eclipse.sw360.datahandler.db.ComponentDatabaseHandler;
@@ -26,6 +27,7 @@ import org.eclipse.sw360.datahandler.entitlement.ProjectModerator;
 import org.eclipse.sw360.datahandler.entitlement.ReleaseModerator;
 import org.eclipse.sw360.datahandler.thrift.*;
 import org.eclipse.sw360.datahandler.thrift.components.*;
+import org.eclipse.sw360.datahandler.thrift.configurations.SW360ConfigsService;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
 import org.eclipse.sw360.datahandler.thrift.users.RequestedAction;
 import org.eclipse.sw360.datahandler.thrift.users.User;
@@ -35,6 +37,8 @@ import org.jetbrains.annotations.NotNull;
 import org.junit.*;
 import org.junit.runner.RunWith;
 import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
 
 import java.util.*;
@@ -165,12 +169,21 @@ public class ComponentDatabaseHandlerTest {
         TestUtils.deleteDatabase(DatabaseSettingsTest.getConfiguredClient(), dbName);
     }
 
+    private void addTestProject(Project project) throws Exception {
+        SW360ConfigsService.Iface config = Mockito.mock(SW360ConfigsService.Iface.class);
+        when(config.getConfigByKey(SW360ConfigKeys.UI_PROJECT_BA_BL)).thenReturn("[]");
+        try (MockedStatic<ThriftClients> clients = Mockito.mockStatic(ThriftClients.class, Mockito.CALLS_REAL_METHODS)) {
+            clients.when(ThriftClients::makeSW360ConfigsClient).thenReturn(config);
+            projectHandler.addProject(project, user1);
+        }
+    }
+
     @Test
     public void testUpdateReleasesWithSvmTrackingFeedback() throws Exception {
         Project project = new Project().setId("P1").setName("Project").setCreatedBy(email1);
         project.putToExternalIds(SW360Constants.SVM_COMPONENT_ID_KEY, "unchanged");
         project.setPackageIds(Collections.emptyMap());
-        projectHandler.addProject(project, user1);
+        addTestProject(project);
 
         when(svmConnector.fetchComponentMappings())
                 .thenReturn(ImmutableMap.of("R1A", ImmutableMap.of(SW360Constants.SVM_COMPONENT_ID_KEY, 123),
@@ -579,7 +592,7 @@ public class ComponentDatabaseHandlerTest {
             Project project = new Project().setReleaseIdToUsage(
                     ImmutableMap.of("DelR", new ProjectReleaseRelationship().setReleaseRelation(ReleaseRelationship.CONTAINED))
             ).setName("Project").setCreatedBy(email1);
-            projectHandler.addProject(project, user1);
+            addTestProject(project);
         }
 
         RequestStatus status = handler.deleteComponent("Del", user1);
@@ -1075,7 +1088,7 @@ public class ComponentDatabaseHandlerTest {
             Project project = new Project().setReleaseIdToUsage(
                     ImmutableMap.of("R2A", new ProjectReleaseRelationship().setReleaseRelation(ReleaseRelationship.CONTAINED))
             ).setName("Project").setCreatedBy(email1);
-            projectHandler.addProject(project, user1);
+            addTestProject(project);
         }
 
         RequestStatus status = handler.deleteComponent("C2", user1);
@@ -1112,7 +1125,7 @@ public class ComponentDatabaseHandlerTest {
             Project project = new Project().setReleaseIdToUsage(
                     ImmutableMap.of("R2A", new ProjectReleaseRelationship().setReleaseRelation(ReleaseRelationship.CONTAINED))
             ).setName("Project").setCreatedBy(email1);
-            projectHandler.addProject(project, user1);
+            addTestProject(project);
         }
 
         RequestStatus status = handler.deleteRelease("R2A", user1);
