@@ -11,6 +11,7 @@
 
 package org.eclipse.sw360.rest.resourceserver.integration;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.thrift.TException;
 import org.eclipse.sw360.datahandler.thrift.ModerationState;
@@ -21,6 +22,13 @@ import org.eclipse.sw360.datahandler.thrift.moderation.DocumentType;
 import org.eclipse.sw360.datahandler.thrift.moderation.ModerationRequest;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectClearingState;
+import org.eclipse.sw360.datahandler.thrift.spdx.annotations.Annotations;
+import org.eclipse.sw360.datahandler.thrift.spdx.documentcreationinformation.CheckSum;
+import org.eclipse.sw360.datahandler.thrift.spdx.documentcreationinformation.Creator;
+import org.eclipse.sw360.datahandler.thrift.spdx.documentcreationinformation.DocumentCreationInformation;
+import org.eclipse.sw360.datahandler.thrift.spdx.spdxdocument.SPDXDocument;
+import org.eclipse.sw360.datahandler.thrift.spdx.spdxpackageinfo.PackageInformation;
+import org.eclipse.sw360.datahandler.thrift.spdx.spdxpackageinfo.PackageVerificationCode;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.junit.jupiter.api.BeforeEach;
@@ -731,5 +739,300 @@ public class ModerationRequestTest extends TestIntegrationBase {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertTrue(response.getBody() != null && response.getBody().contains("MR-DUP2"));
+    }
+
+    @Test
+    public void should_include_spdx_document_changes_when_all_details_requested() throws IOException, TException {
+        ModerationRequest spdxDocMr = new ModerationRequest(openMr)
+                .setId("MR-SPDX-DOC")
+                .setDocumentId("SD-1")
+                .setDocumentType(DocumentType.SPDX_DOCUMENT)
+                .setSPDXDocumentAdditions(new SPDXDocument().setId("SD-1").setReleaseId("R-NEW"))
+                .setSPDXDocumentDeletions(new SPDXDocument().setId("SD-1").setReleaseId("R-OLD"));
+        ModerationRequest docInfoMr = new ModerationRequest(openMr)
+                .setId("MR-SPDX-DCI")
+                .setDocumentId("DC-1")
+                .setDocumentType(DocumentType.SPDX_DOCUMENT_CREATION_INFO)
+                .setDocumentCreationInfoAdditions(new DocumentCreationInformation().setId("DC-1").setName("New Doc"))
+                .setDocumentCreationInfoDeletions(new DocumentCreationInformation().setId("DC-1").setName("Old Doc"));
+        ModerationRequest pkgInfoMr = new ModerationRequest(openMr)
+                .setId("MR-SPDX-PKG")
+                .setDocumentId("PK-1")
+                .setDocumentType(DocumentType.SPDX_PACKAGE_INFO)
+                .setPackageInfoAdditions(new PackageInformation().setId("PK-1").setName("New Pkg"))
+                .setPackageInfoDeletions(new PackageInformation().setId("PK-1").setName("Old Pkg"));
+
+        List<ModerationRequest> list = List.of(spdxDocMr, docInfoMr, pkgInfoMr);
+        given(moderationServiceMock.searchModerationRequestsByExactValues(any(), any(), any())).willReturn(
+                Collections.singletonMap(
+                        new PaginationData().setRowsPerPage(10).setDisplayStart(0).setTotalRowCount(list.size()),
+                        new ArrayList<>(list)
+                )
+        );
+
+        HttpHeaders headers = getHeaders(port);
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/moderationrequest?allDetails=true&page=0&page_entries=20&luceneSearch=false",
+                HttpMethod.GET,
+                new HttpEntity<Void>(headers),
+                String.class
+        );
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        JsonNode items = new ObjectMapper().readTree(response.getBody()).path("_embedded").path("sw360:moderationRequests");
+        assertEquals(3, items.size());
+        assertEquals("R-NEW", items.get(0).path("SPDXDocumentAdditions").path("releaseId").asText());
+        assertEquals("R-OLD", items.get(0).path("SPDXDocumentDeletions").path("releaseId").asText());
+        assertEquals("New Doc", items.get(1).path("documentCreationInfoAdditions").path("name").asText());
+        assertEquals("Old Doc", items.get(1).path("documentCreationInfoDeletions").path("name").asText());
+        assertEquals("New Pkg", items.get(2).path("packageInfoAdditions").path("name").asText());
+        assertEquals("Old Pkg", items.get(2).path("packageInfoDeletions").path("name").asText());
+    }
+
+    @Test
+    public void should_include_spdx_document_changes_by_state_with_all_details() throws IOException, TException {
+        ModerationRequest spdxMr = new ModerationRequest(openMr)
+                .setId("MR-SPDX-STATE")
+                .setDocumentId("SD-2")
+                .setDocumentType(DocumentType.SPDX_DOCUMENT)
+                .setSPDXDocumentAdditions(new SPDXDocument().setId("SD-2").setReleaseId("R-ADD"))
+                .setSPDXDocumentDeletions(new SPDXDocument().setId("SD-2").setReleaseId("R-DEL"));
+        Map<PaginationData, List<ModerationRequest>> map = new HashMap<>();
+        map.put(new PaginationData().setTotalRowCount(1), new ArrayList<>(List.of(spdxMr)));
+        given(moderationServiceMock.getRequestsByState(any(), any(), anyBoolean(), anyBoolean())).willReturn(map);
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/moderationrequest/byState?state=open&allDetails=true&page=0&page_entries=20",
+                HttpMethod.GET,
+                new HttpEntity<Void>(getHeaders(port)),
+                String.class
+        );
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertNotNull(response.getBody());
+        JsonNode item = new ObjectMapper().readTree(response.getBody())
+                .path("_embedded").path("sw360:moderationRequests").get(0);
+        assertEquals("R-ADD", item.path("SPDXDocumentAdditions").path("releaseId").asText());
+        assertEquals("R-DEL", item.path("SPDXDocumentDeletions").path("releaseId").asText());
+    }
+
+    @Test
+    public void should_get_moderation_request_by_id_for_spdx_document() throws IOException, TException {
+        SPDXDocument currentDoc = new SPDXDocument().setId("SD-1").setReleaseId("R-CUR");
+        ModerationRequest spdxDocMr = new ModerationRequest(openMr)
+                .setId("MR-SPDX-1")
+                .setDocumentId("SD-1")
+                .setDocumentType(DocumentType.SPDX_DOCUMENT)
+                .setSPDXDocumentAdditions(new SPDXDocument().setId("SD-1").setReleaseId("R-NEW"))
+                .setSPDXDocumentDeletions(new SPDXDocument().setId("SD-1").setReleaseId("R-CUR"));
+        given(moderationServiceMock.getModerationRequestById("MR-SPDX-1")).willReturn(spdxDocMr);
+        given(releaseServiceMock.getSPDXDocumentById(anyString(), any())).willReturn(currentDoc);
+
+        ResponseEntity<String> docResp = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/moderationrequest/MR-SPDX-1",
+                HttpMethod.GET,
+                new HttpEntity<Void>(getHeaders(port)),
+                String.class
+        );
+        assertEquals(HttpStatus.OK, docResp.getStatusCode());
+        JsonNode docRoot = new ObjectMapper().readTree(docResp.getBody());
+        assertEquals("R-NEW", docRoot.path("SPDXDocumentAdditions").path("releaseId").asText());
+        assertEquals("R-CUR", docRoot.path("SPDXDocumentDeletions").path("releaseId").asText());
+        assertEquals("R-CUR", docRoot.path("_embedded").path("sw360:spdxDocument").path("releaseId").asText());
+    }
+
+    @Test
+    public void should_get_moderation_request_by_id_for_spdx_document_creation_info() throws IOException, TException {
+        DocumentCreationInformation currentDci = new DocumentCreationInformation().setId("DC-1").setName("Cur Doc");
+        ModerationRequest dciMr = new ModerationRequest(openMr)
+                .setId("MR-SPDX-2")
+                .setDocumentId("DC-1")
+                .setDocumentType(DocumentType.SPDX_DOCUMENT_CREATION_INFO)
+                .setDocumentCreationInfoAdditions(new DocumentCreationInformation().setId("DC-1").setName("New Doc"))
+                .setDocumentCreationInfoDeletions(currentDci);
+        given(moderationServiceMock.getModerationRequestById("MR-SPDX-2")).willReturn(dciMr);
+        given(releaseServiceMock.getDocumentCreationInformationById(anyString(), any())).willReturn(currentDci);
+
+        ResponseEntity<String> dciResp = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/moderationrequest/MR-SPDX-2",
+                HttpMethod.GET,
+                new HttpEntity<Void>(getHeaders(port)),
+                String.class
+        );
+        assertEquals(HttpStatus.OK, dciResp.getStatusCode());
+        JsonNode dciRoot = new ObjectMapper().readTree(dciResp.getBody());
+        assertEquals("New Doc", dciRoot.path("documentCreationInfoAdditions").path("name").asText());
+        assertEquals("Cur Doc", dciRoot.path("_embedded").path("sw360:documentCreationInformation").path("name").asText());
+    }
+
+    @Test
+    public void should_get_moderation_request_by_id_for_spdx_package_info() throws IOException, TException {
+        PackageInformation currentPkg = new PackageInformation().setId("PK-1").setName("Cur Pkg");
+        ModerationRequest pkgMr = new ModerationRequest(openMr)
+                .setId("MR-SPDX-3")
+                .setDocumentId("PK-1")
+                .setDocumentType(DocumentType.SPDX_PACKAGE_INFO)
+                .setPackageInfoAdditions(new PackageInformation().setId("PK-1").setName("New Pkg"))
+                .setPackageInfoDeletions(currentPkg);
+        given(moderationServiceMock.getModerationRequestById("MR-SPDX-3")).willReturn(pkgMr);
+        given(releaseServiceMock.getPackageInformationById(anyString(), any())).willReturn(currentPkg);
+
+        ResponseEntity<String> pkgResp = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/moderationrequest/MR-SPDX-3",
+                HttpMethod.GET,
+                new HttpEntity<Void>(getHeaders(port)),
+                String.class
+        );
+        assertEquals(HttpStatus.OK, pkgResp.getStatusCode());
+        JsonNode pkgRoot = new ObjectMapper().readTree(pkgResp.getBody());
+        assertEquals("New Pkg", pkgRoot.path("packageInfoAdditions").path("name").asText());
+        assertEquals("Cur Pkg", pkgRoot.path("_embedded").path("sw360:packageInformation").path("name").asText());
+    }
+
+    @Test
+    public void should_filter_duplicate_spdx_fields_and_omit_when_all_details_false() throws IOException, TException {
+        ModerationRequest spdxMr = new ModerationRequest(openMr)
+                .setId("MR-SPDX-FILTER")
+                .setDocumentId("PK-2")
+                .setDocumentType(DocumentType.SPDX_PACKAGE_INFO)
+                .setPackageInfoAdditions(new PackageInformation().setId("PK-2").setName("Same").setSummary("NewSum"))
+                .setPackageInfoDeletions(new PackageInformation().setId("PK-2").setName("Same").setSummary("OldSum"));
+        given(moderationServiceMock.searchModerationRequestsByExactValues(any(), any(), any())).willReturn(
+                Collections.singletonMap(
+                        new PaginationData().setRowsPerPage(10).setDisplayStart(0).setTotalRowCount(1),
+                        new ArrayList<>(List.of(spdxMr))
+                )
+        );
+
+        ResponseEntity<String> summaryResp = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/moderationrequest?allDetails=false&page=0&page_entries=20&luceneSearch=false",
+                HttpMethod.GET,
+                new HttpEntity<Void>(getHeaders(port)),
+                String.class
+        );
+        assertEquals(HttpStatus.OK, summaryResp.getStatusCode());
+        JsonNode summaryItem = new ObjectMapper().readTree(summaryResp.getBody())
+                .path("_embedded").path("sw360:moderationRequests").get(0);
+        assertTrue(summaryItem.path("packageInfoAdditions").isMissingNode());
+
+        setupMockerUser();
+        ResponseEntity<String> detailResp = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/moderationrequest?allDetails=true&page=0&page_entries=20&luceneSearch=false",
+                HttpMethod.GET,
+                new HttpEntity<Void>(getHeaders(port)),
+                String.class
+        );
+        assertEquals(HttpStatus.OK, detailResp.getStatusCode());
+        JsonNode detailItem = new ObjectMapper().readTree(detailResp.getBody())
+                .path("_embedded").path("sw360:moderationRequests").get(0);
+        assertTrue(detailItem.path("packageInfoAdditions").path("name").isMissingNode());
+        assertEquals("NewSum", detailItem.path("packageInfoAdditions").path("summary").asText());
+        assertEquals("OldSum", detailItem.path("packageInfoDeletions").path("summary").asText());
+    }
+
+    @Test
+    public void should_serialize_nested_spdx_collections_and_structs_in_moderation_request()
+            throws IOException, TException {
+        Annotations annotation = new Annotations()
+                .setAnnotator("Person: Jane Doe")
+                .setAnnotationDate("2026-01-01T00:00:00Z")
+                .setAnnotationType("REVIEW")
+                .setSpdxIdRef("SPDXRef-DOCUMENT")
+                .setAnnotationComment("Reviewed");
+        Creator creator = new Creator().setType("Tool").setValue("sw360-test");
+        CheckSum checkSum = new CheckSum().setAlgorithm("SHA256").setChecksumValue("abc123");
+        PackageVerificationCode pvc = new PackageVerificationCode()
+                .setValue("deadbeef")
+                .setExcludedFiles(Set.of("ignored.spdx"));
+
+        SPDXDocument spdxAdd = new SPDXDocument()
+                .setId("SPDX-NESTED")
+                .setReleaseId("R-NESTED")
+                .setAnnotations(Set.of(annotation));
+        DocumentCreationInformation dciAdd = new DocumentCreationInformation()
+                .setId("DCI-NESTED")
+                .setName("Nested DCI")
+                .setCreator(Set.of(creator));
+        PackageInformation pkgAdd = new PackageInformation()
+                .setId("PKG-NESTED")
+                .setName("Nested Pkg")
+                .setChecksums(Set.of(checkSum))
+                .setPackageVerificationCode(pvc)
+                .setAnnotations(Set.of(annotation));
+
+        ModerationRequest nestedMr = new ModerationRequest(openMr)
+                .setId("MR-SPDX-NESTED")
+                .setDocumentId("PKG-NESTED")
+                .setDocumentType(DocumentType.SPDX_PACKAGE_INFO)
+                .setSPDXDocumentAdditions(spdxAdd)
+                .setDocumentCreationInfoAdditions(dciAdd)
+                .setPackageInfoAdditions(pkgAdd);
+
+        given(moderationServiceMock.getModerationRequestById("MR-SPDX-NESTED")).willReturn(nestedMr);
+        given(moderationServiceMock.searchModerationRequestsByExactValues(any(), any(), any())).willReturn(
+                Collections.singletonMap(
+                        new PaginationData().setRowsPerPage(10).setDisplayStart(0).setTotalRowCount(1),
+                        new ArrayList<>(List.of(nestedMr))
+                )
+        );
+        given(releaseServiceMock.getPackageInformationById(anyString(), any())).willReturn(pkgAdd);
+
+        ResponseEntity<String> singleResp = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/moderationrequest/MR-SPDX-NESTED",
+                HttpMethod.GET,
+                new HttpEntity<Void>(getHeaders(port)),
+                String.class
+        );
+        assertEquals(HttpStatus.OK, singleResp.getStatusCode());
+        JsonNode singleRoot = new ObjectMapper().readTree(singleResp.getBody());
+        assertEquals("Reviewed",
+                singleRoot.path("SPDXDocumentAdditions").path("annotations").get(0).path("annotationComment").asText());
+        assertEquals("sw360-test",
+                singleRoot.path("documentCreationInfoAdditions").path("creator").get(0).path("value").asText());
+        assertEquals("deadbeef",
+                singleRoot.path("packageInfoAdditions").path("packageVerificationCode").path("value").asText());
+        assertEquals("SHA256",
+                singleRoot.path("packageInfoAdditions").path("checksums").get(0).path("algorithm").asText());
+
+        setupMockerUser();
+        ResponseEntity<String> listResp = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/moderationrequest?allDetails=true&page=0&page_entries=20&luceneSearch=false",
+                HttpMethod.GET,
+                new HttpEntity<Void>(getHeaders(port)),
+                String.class
+        );
+        assertEquals(HttpStatus.OK, listResp.getStatusCode());
+        JsonNode listItem = new ObjectMapper().readTree(listResp.getBody())
+                .path("_embedded").path("sw360:moderationRequests").get(0);
+        assertEquals("Reviewed",
+                listItem.path("SPDXDocumentAdditions").path("annotations").get(0).path("annotationComment").asText());
+        assertEquals("sw360-test",
+                listItem.path("documentCreationInfoAdditions").path("creator").get(0).path("value").asText());
+        assertEquals("deadbeef",
+                listItem.path("packageInfoAdditions").path("packageVerificationCode").path("value").asText());
+    }
+
+    @Test
+    public void should_return_moderation_request_by_id_when_embedded_spdx_document_is_null()
+            throws IOException, TException {
+        ModerationRequest spdxMr = new ModerationRequest(openMr)
+                .setId("MR-SPDX-NULL")
+                .setDocumentId("SPDX-MISSING")
+                .setDocumentType(DocumentType.SPDX_DOCUMENT)
+                .setSPDXDocumentAdditions(new SPDXDocument().setId("SPDX-MISSING").setReleaseId("R-ADD"));
+        given(moderationServiceMock.getModerationRequestById("MR-SPDX-NULL")).willReturn(spdxMr);
+        given(releaseServiceMock.getSPDXDocumentById(anyString(), any())).willReturn(null);
+
+        ResponseEntity<String> resp = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/moderationrequest/MR-SPDX-NULL",
+                HttpMethod.GET,
+                new HttpEntity<Void>(getHeaders(port)),
+                String.class
+        );
+        assertEquals(HttpStatus.OK, resp.getStatusCode());
+        JsonNode root = new ObjectMapper().readTree(resp.getBody());
+        assertEquals("R-ADD", root.path("SPDXDocumentAdditions").path("releaseId").asText());
+        assertTrue(root.path("_embedded").path("sw360:spdxDocument").isMissingNode());
     }
 }
