@@ -175,7 +175,9 @@ public class CLIParser extends AbstractCLIParser {
 
     private Set<String> getCopyrights(Document doc) throws XPathExpressionException {
         NodeList copyrightNodes = getNodeListByXpath(doc, COPYRIGHTS_XPATH);
-        return nodeListToStringSet(copyrightNodes);
+        Set<String> copyrights = nodeListToStringSet(copyrightNodes);
+        copyrights.removeIf(copyright -> !CommonUtils.isNotNullEmptyOrWhitespace(copyright));
+        return copyrights;
     }
 
     private Map<String, Set<String>> getCopyrightsWithFileHash(Document doc) throws XPathExpressionException {
@@ -200,7 +202,9 @@ public class CLIParser extends AbstractCLIParser {
         String content = findNamedSubelement(node, LICENSE_CONTENT_ELEMENT_NAME)
                 .map(AbstractCLIParser::normalizeEscapedXhtml).orElse(null);
         Map<String, Set<String>> copyrightWithFileHash = new HashMap<String, Set<String>>();
-        copyrightWithFileHash.put(content, filesHash);
+        if (CommonUtils.isNotNullEmptyOrWhitespace(content)) {
+            copyrightWithFileHash.put(content, filesHash);
+        }
         return copyrightWithFileHash;
     }
 

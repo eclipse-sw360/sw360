@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ Copyright Siemens AG, 2026. Part of the SW360 Portal Project.
+  ~
+  ~ This program and the accompanying materials are made
+  ~ available under the terms of the Eclipse Public License 2.0
+  ~ which is available at https://www.eclipse.org/legal/epl-2.0/
+  ~
+  ~ SPDX-License-Identifier: EPL-2.0
+  -->
+<ComponentLicenseInformation component="Comp-Obl" creator="report-scenarios" date="2026-01-01" baseDoc="-" toolUsed="FOSSology" componentID="comp-obl" includesAcknowledgements="true" componentSHA1="9999999999999999999999999999999999999999" version="1.5">
+  <License type="global" name="Apache-2.0" spdxidentifier="Apache-2.0">
+    <Content><![CDATA[Apache License, Version 2.0
+
+[Abbreviated test text - not the full license. Marker: TEXT-APACHE-2.0]
+Terms and conditions for use, reproduction and distribution.]]></Content>
+    <Files><![CDATA[]]></Files>
+    <FileHash><![CDATA[]]></FileHash>
+  </License>
+  <License type="other" name="MPL-1.1" spdxidentifier="MPL-1.1">
+    <Content><![CDATA[Mozilla Public License, Version 1.1
+
+[Abbreviated test text - not the full license. Marker: TEXT-MPL-1.1]
+Terms and conditions for use, reproduction and distribution.]]></Content>
+    <Files><![CDATA[]]></Files>
+    <FileHash><![CDATA[]]></FileHash>
+  </License>
+  <License type="other" name="MPL-2.0" spdxidentifier="MPL-2.0">
+    <Content><![CDATA[Mozilla Public License, Version 2.0
+
+[Abbreviated test text - not the full license. Marker: TEXT-MPL-2.0]
+Terms and conditions for use, reproduction and distribution.]]></Content>
+    <Files><![CDATA[]]></Files>
+    <FileHash><![CDATA[]]></FileHash>
+  </License>
+  <Obligation>
+    <Topic>Provide a copy of the license</Topic>
+    <Text><![CDATA[OBLIGATION-TEXT-O1: You must give recipients a copy of the license.]]></Text>
+    <Licenses><License>Apache-2.0</License><License>MPL-1.1</License><License>MPL-2.0</License></Licenses>
+  </Obligation>
+  <Obligation>
+    <Topic>Retain notices</Topic>
+    <Text><![CDATA[OBLIGATION-TEXT-O2: Retain all copyright, patent and attribution notices.]]></Text>
+    <Licenses><License>Apache-2.0</License></Licenses>
+  </Obligation>
+  <Obligation>
+    <Topic>State changes</Topic>
+    <Text><![CDATA[OBLIGATION-TEXT-O3: Modified files must carry prominent notices.]]></Text>
+    <Licenses><License>Apache-2.0</License></Licenses>
+  </Obligation>
+</ComponentLicenseInformation>

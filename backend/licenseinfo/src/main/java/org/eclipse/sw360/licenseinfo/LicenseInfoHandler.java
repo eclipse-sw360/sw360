@@ -94,7 +94,6 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
     protected Cache<String, LicenseInfoParsingResult> licenseInfoCacheForEvaluation;
     protected Cache<String, List<ObligationParsingResult>> obligationCache;
     protected Cache<String, List<ObligationParsingResult>> obligationCacheForEvaluation;
-    protected Cache<String, LicenseInfoParsingResult> licenseObligationMappingCache;
 
     public LicenseInfoHandler() throws MalformedURLException {
         this(new AttachmentDatabaseHandler(DatabaseSettings.getConfiguredClient(), DatabaseSettings.COUCH_DB_DATABASE, DatabaseSettings.COUCH_DB_ATTACHMENTS),
@@ -115,8 +114,6 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
         this.licenseInfoCacheForEvaluation = CacheBuilder.newBuilder().expireAfterWrite(CACHE_TIMEOUT_MINUTES, TimeUnit.MINUTES)
                 .maximumSize(CACHE_MAX_ITEMS).build();
         this.obligationCacheForEvaluation = CacheBuilder.newBuilder().expireAfterWrite(CACHE_TIMEOUT_MINUTES, TimeUnit.MINUTES)
-                .maximumSize(CACHE_MAX_ITEMS).build();
-        this.licenseObligationMappingCache = CacheBuilder.newBuilder().expireAfterWrite(CACHE_TIMEOUT_MINUTES, TimeUnit.MINUTES)
                 .maximumSize(CACHE_MAX_ITEMS).build();
 
         AttachmentContentProvider contentProvider = attachment -> attachmentDatabaseHandler.getAttachmentContent(attachment.getAttachmentContentId());
@@ -192,7 +189,7 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
 
         Map<String, String> filteredExtIdMap = Collections.emptyMap();
         if (!StringUtils.isEmpty(externalIds)) {
-            Map<String, String> extIdMap = project.getExternalIds();
+            Map<String, String> extIdMap = CommonUtils.nullToEmptyMap(project.getExternalIds());
             List<String> externalId = Arrays.asList(externalIds.split(","));
             filteredExtIdMap = extIdMap.entrySet().stream().filter(x -> externalId.contains(x.getKey()))
                     .collect(Collectors.toMap(Entry::getKey, Entry::getValue));
@@ -767,14 +764,11 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
     @Override
     public LicenseInfoParsingResult createLicenseToObligationMapping(LicenseInfoParsingResult licenseResult, ObligationParsingResult obligationResult) {
 
-        LicenseInfoParsingResult cachedResults = licenseObligationMappingCache.getIfPresent(licenseResult.getAttachmentContentId());
-        if (cachedResults != null) {
-            return cachedResults;
-        }
-
         Map<String, Set<ObligationAtProject>> licenseIdToObligations = obligationResult.getObligationsAtProject().stream()
                 // filtering obligations with unknown topic
                 .filter(obligation -> !(SW360Constants.OBLIGATION_TOPIC_UNKNOWN.equals(obligation.getTopic())))
+                // Project decisions are attached later and must not modify the cached parser result.
+                .map(ObligationAtProject::deepCopy)
                 // sort the obligations by topic in ascending order
                 .sorted(Comparator.comparing(ObligationAtProject::getTopic, String.CASE_INSENSITIVE_ORDER))
                 // create a Map<licenseId, Set<ObligationAtProject>>
@@ -784,19 +778,16 @@ public class LicenseInfoHandler implements LicenseInfoService.Iface {
                         Collectors.mapping(Map.Entry::getKey, Collectors.toSet())));
 
         LicenseInfo licenseInfo = licenseResult.getLicenseInfo();
-        licenseInfo.getLicenseNamesWithTexts()
-                .forEach(license -> {
-                    Set<ObligationAtProject> obligations = null;
-                    if (license.isSetLicenseSpdxId()) {
-                        obligations = licenseIdToObligations.get(license.getLicenseSpdxId());
-                    }
-                    if (obligations == null) {
-                        obligations = licenseIdToObligations.get(license.getLicenseName());
-                    }
-                    license.setObligationsAtProject(obligations);
-                });
+        Set<LicenseNameWithText> mappedLicenses = new HashSet<>();
+        for (LicenseNameWithText license : licenseInfo.getLicenseNamesWithTexts()) {
+            Set<ObligationAtProject> obligations = licenseIdToObligations.get(license.getLicenseSpdxId());
+            if (obligations == null) {
+                obligations = licenseIdToObligations.get(license.getLicenseName());
+            }
+            mappedLicenses.add(license.deepCopy().setObligationsAtProject(obligations));
+        }
+        licenseInfo.setLicenseNamesWithTexts(mappedLicenses);
         licenseInfo.setTotalObligations(obligationResult.getObligationsAtProjectSize());
-        licenseObligationMappingCache.put(licenseResult.getAttachmentContentId(), licenseResult);
         return licenseResult;
     }
 

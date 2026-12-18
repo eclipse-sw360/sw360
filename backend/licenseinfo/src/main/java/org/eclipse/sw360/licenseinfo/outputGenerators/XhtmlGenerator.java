@@ -48,7 +48,7 @@ public class XhtmlGenerator extends OutputGenerator<String> {
 
         switch (getOutputVariant()) {
             case DISCLOSURE:
-                return generateDisclosure(projectLicenseInfoResults, projectName + " " + projectVersion, licenseInfoHeaderText, obligationsText, externalIds, excludeReleaseVersion);
+                return generateDisclosure(projectLicenseInfoResults, getProjectTitle(projectName, projectVersion), licenseInfoHeaderText, obligationsText, externalIds, excludeReleaseVersion);
             default:
                 throw new IllegalArgumentException("Unknown generator variant type: " + getOutputVariant());
         }
