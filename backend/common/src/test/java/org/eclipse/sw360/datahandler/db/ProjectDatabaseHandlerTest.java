@@ -14,6 +14,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.SetMultimap;
 
 import org.eclipse.sw360.datahandler.TestUtils;
+import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.common.DatabaseSettingsTest;
 import org.eclipse.sw360.datahandler.cloudantclient.DatabaseConnectorCloudant;
 import org.eclipse.sw360.datahandler.entitlement.ProjectModerator;
@@ -30,12 +31,14 @@ import org.eclipse.sw360.datahandler.thrift.licenseinfo.ObligationAtProject;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.ObligationParsingResult;
 import org.eclipse.sw360.datahandler.thrift.licenses.ObligationLevel;
 import org.eclipse.sw360.datahandler.thrift.packages.Package;
+import org.eclipse.sw360.datahandler.thrift.packages.PackageService;
 import org.eclipse.sw360.datahandler.thrift.projects.*;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 
 import org.junit.*;
 import org.junit.jupiter.api.Assertions;
 import org.junit.runner.RunWith;
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.mockito.junit.MockitoJUnitRunner;
 
@@ -695,6 +698,78 @@ public class ProjectDatabaseHandlerTest {
     @org.junit.jupiter.api.Test
     public void testDoNotReopenNonLicenseObligationWithSameTopic() throws Exception {
         checkObligationReset("admin");
+    }
+
+    @org.junit.jupiter.api.Test
+    public void shouldKeepRelease_whenRemainingLinkedPackageBelongsToSameRelease() throws Exception {
+        databaseConnector.add(new Release().setId("r-shared").setComponentId("c1")
+                .setPackageIds(new HashSet<>(Set.of("pkg-a", "pkg-b"))));
+
+        Project project = unlinkPackageFromProject("r-shared", true, Set.of("pkg-a", "pkg-b"), "pkg-a");
+
+        Assertions.assertTrue(CommonUtils.nullToEmptyMap(project.getReleaseIdToUsage()).containsKey("r-shared"));
+    }
+
+    @org.junit.jupiter.api.Test
+    public void shouldRemoveRelease_whenLastLinkedPackageOfReleaseIsUnlinked() throws Exception {
+        databaseConnector.add(new Release().setId("r-last").setComponentId("c1")
+                .setPackageIds(new HashSet<>(Set.of("pkg-last"))));
+
+        Project project = unlinkPackageFromProject("r-last", true, Set.of("pkg-last"), "pkg-last");
+
+        Assertions.assertFalse(CommonUtils.nullToEmptyMap(project.getReleaseIdToUsage()).containsKey("r-last"));
+    }
+
+    @org.junit.jupiter.api.Test
+    public void shouldRemoveRelease_whenUnlinkedPackageIsMissingInReleasePackageIds() throws Exception {
+        databaseConnector.add(new Release().setId("r-unsynced").setComponentId("c1"));
+
+        Project project = unlinkPackageFromProject("r-unsynced", true, Set.of("pkg-x"), "pkg-x");
+
+        Assertions.assertFalse(CommonUtils.nullToEmptyMap(project.getReleaseIdToUsage()).containsKey("r-unsynced"));
+    }
+
+    @org.junit.jupiter.api.Test
+    public void shouldUnlinkPackage_whenProjectHasNoLinkedReleases() throws Exception {
+        databaseConnector.add(new Release().setId("r-none").setComponentId("c1")
+                .setPackageIds(new HashSet<>(Set.of("pkg-n"))));
+
+        Project project = unlinkPackageFromProject("r-none", false, Set.of("pkg-n"), "pkg-n");
+
+        Assertions.assertTrue(CommonUtils.nullToEmptyMap(project.getPackageIds()).isEmpty());
+        Assertions.assertTrue(CommonUtils.nullToEmptyMap(project.getReleaseIdToUsage()).isEmpty());
+    }
+
+    private Project unlinkPackageFromProject(String releaseId, boolean isReleaseLinked,
+            Set<String> linkedPackageIds, String packageIdToUnlink) throws Exception {
+        for (String packageId : linkedPackageIds) {
+            databaseConnector.add(new Package().setId(packageId).setReleaseId(releaseId));
+        }
+        Project project = new Project().setId("P_PKG").setName("PackageProject").setBusinessUnit("AB CD EF")
+                .setCreatedBy("user1").setVisbility(Visibility.BUISNESSUNIT_AND_MODERATORS)
+                .setPackageIds(linkedPackageIds.stream()
+                        .collect(Collectors.toMap(id -> id, id -> new ProjectPackageRelationship())));
+        if (isReleaseLinked) {
+            project.setReleaseIdToUsage(new HashMap<>(Map.of(releaseId, newDefaultProjectReleaseRelationship())));
+        }
+        databaseConnector.add(project);
+
+        Project updatedProject = handler.getProjectById("P_PKG", user1);
+        updatedProject.getPackageIds().remove(packageIdToUnlink);
+        if (!isReleaseLinked) {
+            updatedProject.unsetReleaseIdToUsage();
+        }
+
+        PackageService.Client packageClient = Mockito.mock(PackageService.Client.class);
+        lenient().when(packageClient.getPackageByIds(any()))
+                .thenAnswer(invocation -> packageHandler.getPackageByIds(invocation.getArgument(0)));
+        lenient().when(packageClient.getPackageWithReleaseByPackageIds(any()))
+                .thenAnswer(invocation -> packageHandler.getPackageWithReleaseByPackageIds(invocation.getArgument(0)));
+        try (MockedStatic<ThriftClients> mockedThriftClients = Mockito.mockStatic(ThriftClients.class, Mockito.CALLS_REAL_METHODS)) {
+            mockedThriftClients.when(ThriftClients::makePackageClient).thenReturn(packageClient);
+            Assertions.assertEquals(RequestStatus.SUCCESS, handler.updateProject(updatedProject, user1));
+        }
+        return handler.getProjectById("P_PKG", user1);
     }
 
     private void checkObligationReset(String scenario) throws Exception {
