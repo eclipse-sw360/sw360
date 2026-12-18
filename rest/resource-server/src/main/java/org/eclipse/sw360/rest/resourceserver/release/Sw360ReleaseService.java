@@ -100,6 +100,7 @@ import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.locks.ReentrantLock;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
@@ -1033,7 +1034,11 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
 
             try {
                 if (lockObj.tryLock()) {
-                    service = Executors.newSingleThreadScheduledExecutor();
+                    ThreadPoolTaskScheduler taskScheduler = new ThreadPoolTaskScheduler();
+                    taskScheduler.setPoolSize(1);
+                    taskScheduler.setThreadNamePrefix("sw360-fossology-");
+                    taskScheduler.initialize();
+                    service = taskScheduler.getScheduledExecutor();
                     triggerUploadScanAndReportStep(attachmentService, service, fossologyProcessFinal, release, user,
                             attachmentId, uploadDescription);
                 }
