@@ -86,13 +86,9 @@ class ResourceManagementRulesTest extends SW360ArchitectureTest {
     @Test
     @DisplayName("Services should not create Executors directly — inject Spring TaskExecutor")
     void servicesShouldNotCreateExecutorsDirect() {
-        // TODO: Sw360ProjectService and Sw360ReleaseService should be refactored
-        // to use Spring's TaskExecutor instead of Executors factory
         ArchRule rule = noClasses()
                 .that().resideInAPackage("..rest.resourceserver..")
                 .and().areAnnotatedWith(org.springframework.stereotype.Service.class)
-                .and().doNotHaveSimpleName("Sw360ProjectService")
-                .and().doNotHaveSimpleName("Sw360ReleaseService")
                 .should().dependOnClassesThat()
                 .haveFullyQualifiedName("java.util.concurrent.Executors")
                 .as("@Service classes should not use Executors factory directly — " +

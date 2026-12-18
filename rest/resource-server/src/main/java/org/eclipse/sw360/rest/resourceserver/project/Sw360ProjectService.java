@@ -106,7 +106,7 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
@@ -156,11 +156,17 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
     public record ProjectEccCounts(int classifiedCount, int openCount) {
     }
 
-    private static final ExecutorService releaseExecutor = Executors.newFixedThreadPool(10, runnable -> {
-        Thread thread = new Thread(runnable, "sw360-release-worker");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ThreadPoolTaskExecutor releaseTaskExecutor = createReleaseTaskExecutor();
+
+    private static ThreadPoolTaskExecutor createReleaseTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(10);
+        executor.setMaxPoolSize(10);
+        executor.setThreadNamePrefix("sw360-release-worker-");
+        executor.setDaemon(true);
+        executor.initialize();
+        return executor;
+    }
 
     public static final ImmutableSet<ObligationStatusInfo._Fields> SET_OF_LICENSE_OBLIGATION_FIELDS = ImmutableSet
             .of(ObligationStatusInfo._Fields.COMMENT, ObligationStatusInfo._Fields.STATUS);
@@ -1328,7 +1334,7 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
 
         List<Future<List<Release>>> releasesFuture = new ArrayList<Future<List<Release>>>();
         try {
-            releasesFuture = releaseExecutor.invokeAll(callableTasksToGetReleases);
+            releasesFuture = releaseTaskExecutor.getThreadPoolExecutor().invokeAll(callableTasksToGetReleases);
         } catch (InterruptedException e) {
             throw new RuntimeException("Error getting releases: " + e.getMessage());
         }
@@ -1934,7 +1940,7 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
                 .collect(Collectors.toList());
 
         try {
-            releaseExecutor.invokeAll(processingTasks);
+            releaseTaskExecutor.getThreadPoolExecutor().invokeAll(processingTasks);
         } catch (InterruptedException e) {
             throw new RuntimeException("Error processing releases: " + e.getMessage());
         }
