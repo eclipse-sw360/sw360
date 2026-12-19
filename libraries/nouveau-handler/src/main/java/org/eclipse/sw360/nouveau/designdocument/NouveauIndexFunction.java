@@ -20,15 +20,27 @@ import java.util.Objects;
  * and `field_analyzers` to specify the analyzers for the fields.
  */
 public class NouveauIndexFunction {
+    /**
+     * Lucene major version written as {@code lucene_version} into every index definition.
+     * <p>
+     * Nouveau (CouchDB 3.5.2+) treats an index without {@code lucene_version} as Lucene 9
+     * and refuses to create new Lucene 9 indexes. CouchDB only adds the field automatically
+     * when a design document is first created, not when an index is added to an existing
+     * one. All SW360 search handlers share {@code _design/lucene}, so the version must be
+     * sent explicitly. Changing an existing index's version makes Nouveau rebuild it.
+     *
+     * @see <a href="https://docs.couchdb.org/en/stable/ddocs/nouveau.html#lucene-version-upgrade">Nouveau Lucene version upgrade</a>
+     */
+    public static final int LUCENE_VERSION = 10;
+
     @SerializedName("default_analyzer")
     private String defaultAnalyzer;
     @SerializedName("field_analyzers")
     private Map<String, String> fieldAnalyzer;
     @SerializedName("index")
     private final String index;
-    // TODO: This has to be updated when we update the Lucene version in the future. For now, it is fixed to 10.
     @SerializedName("lucene_version")
-    private final int lucene_version = 10;
+    private final int luceneVersion = LUCENE_VERSION;
 
     public NouveauIndexFunction(String index) {
         if (index == null || index.isEmpty()) {
@@ -60,11 +72,7 @@ public class NouveauIndexFunction {
     }
 
     public int getLuceneVersion() {
-        return lucene_version;
-    }
-
-    public NouveauIndexFunction setLuceneVersion(int lucene_version) {
-        throw new UnsupportedOperationException("Lucene version is fixed to 10 and cannot be changed.");
+        return luceneVersion;
     }
 
     @Override
@@ -72,11 +80,11 @@ public class NouveauIndexFunction {
         if (this == o) return true;
         if (o == null || getClass() != o.getClass()) return false;
         NouveauIndexFunction that = (NouveauIndexFunction) o;
-        return Objects.equals(defaultAnalyzer, that.defaultAnalyzer) && Objects.equals(fieldAnalyzer, that.fieldAnalyzer) && Objects.equals(index, that.index);
+        return luceneVersion == that.luceneVersion && Objects.equals(defaultAnalyzer, that.defaultAnalyzer) && Objects.equals(fieldAnalyzer, that.fieldAnalyzer) && Objects.equals(index, that.index);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(defaultAnalyzer, fieldAnalyzer, index, lucene_version);
+        return Objects.hash(defaultAnalyzer, fieldAnalyzer, index, luceneVersion);
     }
 }
