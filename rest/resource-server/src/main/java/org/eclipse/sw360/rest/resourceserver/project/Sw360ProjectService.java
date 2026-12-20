@@ -14,7 +14,6 @@ package org.eclipse.sw360.rest.resourceserver.project;
 
 import com.google.common.collect.ImmutableSet;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.thrift.TException;
@@ -71,11 +70,13 @@ import org.eclipse.sw360.rest.resourceserver.core.RestControllerHelper;
 import org.eclipse.sw360.rest.resourceserver.release.ReleaseController;
 import org.eclipse.sw360.rest.resourceserver.release.Sw360ReleaseService;
 import org.jetbrains.annotations.NotNull;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.rest.webmvc.ResourceNotFoundException;
 import org.springframework.hateoas.Link;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
@@ -105,10 +106,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -126,7 +124,6 @@ import static org.eclipse.sw360.datahandler.common.WrappedException.wrapTExcepti
 import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
 
 @Service
-@RequiredArgsConstructor
 public class Sw360ProjectService implements AwareOfRestServices<Project> {
 
     private static final Logger log = LogManager.getLogger(Sw360ProjectService.class);
@@ -136,8 +133,14 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
     public static final String CLOSED_PROJECT_UPDATE_NOT_ALLOWED_MESSAGE =
             "User is not allowed to modify the requested fields of a project with clearing state CLOSED.";
 
-    @NonNull
-    private RestControllerHelper rch;
+    private final RestControllerHelper rch;
+
+    private final ThreadPoolTaskExecutor releaseTaskExecutor;
+
+    public Sw360ProjectService (@NonNull RestControllerHelper rch, @Qualifier("releaseTaskExecutor") ThreadPoolTaskExecutor releaseTaskExecutor) {
+        this.rch = rch;
+        this.releaseTaskExecutor = releaseTaskExecutor;
+    }
 
     /**
      * This enum is used to indicate the status of the CLI update process.
@@ -155,12 +158,6 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
 
     public record ProjectEccCounts(int classifiedCount, int openCount) {
     }
-
-    private static final ExecutorService releaseExecutor = Executors.newFixedThreadPool(10, runnable -> {
-        Thread thread = new Thread(runnable, "sw360-release-worker");
-        thread.setDaemon(true);
-        return thread;
-    });
 
     public static final ImmutableSet<ObligationStatusInfo._Fields> SET_OF_LICENSE_OBLIGATION_FIELDS = ImmutableSet
             .of(ObligationStatusInfo._Fields.COMMENT, ObligationStatusInfo._Fields.STATUS);
@@ -1328,7 +1325,7 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
 
         List<Future<List<Release>>> releasesFuture = new ArrayList<Future<List<Release>>>();
         try {
-            releasesFuture = releaseExecutor.invokeAll(callableTasksToGetReleases);
+            releasesFuture = releaseTaskExecutor.getThreadPoolExecutor().invokeAll(callableTasksToGetReleases);
         } catch (InterruptedException e) {
             throw new RuntimeException("Error getting releases: " + e.getMessage());
         }
@@ -1934,7 +1931,7 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
                 .collect(Collectors.toList());
 
         try {
-            releaseExecutor.invokeAll(processingTasks);
+            releaseTaskExecutor.getThreadPoolExecutor().invokeAll(processingTasks);
         } catch (InterruptedException e) {
             throw new RuntimeException("Error processing releases: " + e.getMessage());
         }
