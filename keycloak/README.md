@@ -89,5 +89,5 @@ setup, Client creation, Group definitions, and SPI registration is automated via
 **Terraform**.
 
 For detailed installation instructions, please refer to:
-* [Keycloak Terraform README](../ui/sw360-frontend/config/keycloak/README.md)
+* [Keycloak Terraform README](../third-party/keycloak-tf/README.md)
 * [SW360 Documentation - Keycloak Authentication](https://www.eclipse.org/sw360/docs/deployment/deploy-keycloak-authentication/)
