@@ -30,6 +30,7 @@ import org.eclipse.sw360.datahandler.thrift.RequestStatus;
 import org.eclipse.sw360.datahandler.thrift.RequestSummary;
 import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.users.User;
+import org.eclipse.sw360.rest.resourceserver.cache.ApiResponseCacheManager;
 import org.eclipse.sw360.rest.resourceserver.core.RestControllerHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,6 +68,9 @@ public class ImportExportController implements RepresentationModelProcessor<Repo
 
     @NonNull
     private final Sw360ImportExportService importExportService;
+
+    @NonNull
+    private final ApiResponseCacheManager cacheManager;
 
     @Override
     public RepositoryLinksResource process(RepositoryLinksResource resource) {
@@ -234,6 +238,9 @@ public class ImportExportController implements RepresentationModelProcessor<Repo
 
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         RequestSummary requestSummary = importExportService.uploadComponent(sw360User, file, request, response);
+        if(requestSummary.getRequestStatus() == RequestStatus.SUCCESS){
+            cacheManager.invalidateComponentCaches("uploadComponentCsv");
+        }
         return ResponseEntity.ok(requestSummary);
     }
 
@@ -262,6 +269,9 @@ public class ImportExportController implements RepresentationModelProcessor<Repo
 
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         RequestSummary requestSummary = importExportService.uploadReleaseLink(sw360User, file, request);
+        if(requestSummary.getRequestStatus() == RequestStatus.SUCCESS){
+            cacheManager.invalidateReleaseCaches("uploadReleaseCsv");
+        }
         return ResponseEntity.ok(requestSummary);
     }
 
@@ -290,6 +300,9 @@ public class ImportExportController implements RepresentationModelProcessor<Repo
 
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         RequestSummary requestSummary = importExportService.uploadComponentAttachment(sw360User, file, request);
+        if(requestSummary.getRequestStatus() == RequestStatus.SUCCESS){
+            cacheManager.invalidateComponentCaches("uploadComponentAttachment");
+        }
         return ResponseEntity.ok(requestSummary);
     }
 

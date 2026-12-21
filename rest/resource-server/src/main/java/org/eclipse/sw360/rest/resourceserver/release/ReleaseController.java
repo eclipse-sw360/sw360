@@ -549,10 +549,12 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
             user.setCommentMadeDuringModerationRequest(comment);
         }
         List<MultiStatus> results = new ArrayList<>();
+        boolean isAnyDeleted = false;
         for(String id:idsToDelete) {
             RequestStatus requestStatus = releaseService.deleteRelease(id, user);
             if(requestStatus == RequestStatus.SUCCESS) {
                 results.add(new MultiStatus(id, HttpStatus.OK));
+                isAnyDeleted = true;
             } else if (requestStatus == RequestStatus.SENT_TO_MODERATOR) {
                 results.add(new MultiStatus(id, HttpStatus.ACCEPTED));
             } else if (requestStatus == RequestStatus.IN_USE) {
@@ -561,6 +563,11 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
                 results.add(new MultiStatus(id, HttpStatus.INTERNAL_SERVER_ERROR));
             }
         }
+        if(isAnyDeleted){
+            cacheManager.invalidateReleaseCaches("deleteRelease");
+            cacheManager.invalidateComponentCaches("deleteRelease");
+        }
+
         return new ResponseEntity<>(results, HttpStatus.MULTI_STATUS);
     }
 
@@ -629,6 +636,9 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         HalResource<Release> halRelease = releaseModelAssembler.createHalReleaseResource(sw360Release, true);
         if (updateReleaseStatus == RequestStatus.SENT_TO_MODERATOR) {
             return new ResponseEntity(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
+        }
+        if (updateReleaseStatus == RequestStatus.SUCCESS) {
+            cacheManager.invalidateReleaseCaches("patchRelease");
         }
         return new ResponseEntity<>(halRelease, HttpStatus.OK);
     }
@@ -769,6 +779,11 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         URI location = ServletUriComponentsBuilder
                 .fromCurrentRequest().path("/{id}")
                 .buildAndExpand(sw360Release.getId()).toUri();
+
+        if(sw360Release != null){
+            cacheManager.invalidateReleaseCaches("createRelease");
+            cacheManager.invalidateComponentCaches("createRelease");
+        }
 
         return ResponseEntity.created(location).body(halResource);
     }
@@ -948,6 +963,9 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         if (updateReleaseStatus == RequestStatus.SENT_TO_MODERATOR) {
             return new ResponseEntity(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
         }
+        if (updateReleaseStatus == RequestStatus.SUCCESS) {
+            cacheManager.invalidateReleaseCaches("uploadAttachments");
+        }
         return new ResponseEntity<>(halRelease, HttpStatus.OK);
     }
 
@@ -1006,6 +1024,9 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         HalResource<Release> halRelease = releaseModelAssembler.createHalReleaseResource(release, true);
         if (updateReleaseStatus == RequestStatus.SENT_TO_MODERATOR) {
             return new ResponseEntity(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
+        }
+        if (updateReleaseStatus == RequestStatus.SUCCESS) {
+            cacheManager.invalidateReleaseCaches("deleteAttachments");
         }
         return new ResponseEntity<>(halRelease, HttpStatus.OK);
     }
@@ -2001,6 +2022,10 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
     ) throws TException {
         User user = restControllerHelper.getSw360UserFromAuthentication();
         BulkOperationNode result = releaseService.deleteBulkRelease(id, user, isPreview);
+        if(!isPreview){
+            cacheManager.invalidateReleaseCaches("bulkDeleteReleases");
+            cacheManager.invalidateComponentCaches("bulkDeleteReleases");
+        }
 
         return new ResponseEntity<BulkOperationNode>(result, HttpStatus.OK);
     }
@@ -2172,6 +2197,9 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         // perform the real merge, update merge target and delete merge sources
         RequestStatus requestStatus = releaseService.mergeRelease(mergeTargetId, mergeSourceId, mergeSelection,
                 sw360User);
+        if(requestStatus == RequestStatus.SUCCESS){
+            cacheManager.invalidateReleaseCaches("mergeReleases");
+        }
         return new ResponseEntity<>(requestStatus, HttpStatus.OK);
     }
 
@@ -2218,17 +2246,6 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         Map<String, Integer> usageInfo = releaseService.getUsageInformationForReleaseMerge(releaseId, user);
         Map<String, Object> result = new HashMap<>(usageInfo);
         return new ResponseEntity<>(result, HttpStatus.OK);
-    }
-
-    /**
-     * Invalidates all release-related API response caches.
-     *
-     * @param reason The operation that triggered cache invalidation (for logging/tracking)
-     */
-    private void invalidateReleaseCaches(String reason) {
-        log.info("Invalidating release caches. Reason: {}", reason);
-        cacheManager.invalidate(CachedEndpoint.RELEASES_ALL_DETAILS);
-        cacheManager.invalidate(CachedEndpoint.RELEASES_WITHOUT_DETAILS);
     }
 
     @Operation(

@@ -53,6 +53,7 @@ import org.eclipse.sw360.datahandler.thrift.vulnerabilities.ReleaseVulnerability
 import org.eclipse.sw360.datahandler.thrift.vulnerabilities.ReleaseVulnerabilityRelationDTO;
 import org.eclipse.sw360.datahandler.thrift.vulnerabilities.VulnerabilityState;
 import org.eclipse.sw360.rest.resourceserver.attachment.Sw360AttachmentService;
+import org.eclipse.sw360.rest.resourceserver.cache.ApiResponseCacheManager;
 import org.eclipse.sw360.rest.resourceserver.cache.CachedEndpoint;
 import org.eclipse.sw360.rest.resourceserver.cache.CachedResponse;
 import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
@@ -138,6 +139,9 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
 
     @NonNull
     private final Sw360VulnerabilityService vulnerabilityService;
+
+    @NonNull
+    private final ApiResponseCacheManager cacheManager;
 
     @Operation(
             summary = "List all of the service's components.",
@@ -460,6 +464,10 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
             return new ResponseEntity(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
         }
 
+        if(updateComponentStatus == RequestStatus.SUCCESS){
+            cacheManager.invalidateComponentCaches("patchComponent");
+        }
+
         HalResource<Component> halResource = createHalComponent(sw360Component, user);
         return ResponseEntity.ok(halResource);
     }
@@ -514,10 +522,12 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
             user.setCommentMadeDuringModerationRequest(comment);
         }
         List<MultiStatus> results = new ArrayList<>();
+        boolean isAnyDeleted = false;
         for(String id:idsToDelete) {
             RequestStatus requestStatus = componentService.deleteComponent(id, user);
             if(requestStatus == RequestStatus.SUCCESS) {
                 results.add(new MultiStatus(id, HttpStatus.OK));
+                isAnyDeleted = true;
             } else if(requestStatus == RequestStatus.IN_USE) {
                 results.add(new MultiStatus(id, HttpStatus.CONFLICT));
             } else if (requestStatus == RequestStatus.SENT_TO_MODERATOR) {
@@ -525,6 +535,9 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
             } else {
                 results.add(new MultiStatus(id, HttpStatus.INTERNAL_SERVER_ERROR));
             }
+        }
+        if(isAnyDeleted){
+            cacheManager.invalidateComponentCaches("deleteComponents");
         }
         return new ResponseEntity<>(results, HttpStatus.MULTI_STATUS);
     }
@@ -574,6 +587,10 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
         URI location = ServletUriComponentsBuilder
                 .fromCurrentRequest().path("/{id}")
                 .buildAndExpand(sw360Component.getId()).toUri();
+
+        if(sw360Component != null){
+            cacheManager.invalidateComponentCaches("createComponent");
+        }
 
         return ResponseEntity.created(location).body(halResource);
     }
@@ -752,6 +769,9 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
         if (updateComponentStatus == RequestStatus.SENT_TO_MODERATOR) {
             return new ResponseEntity(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
         }
+        if (updateComponentStatus == RequestStatus.SUCCESS) {
+            cacheManager.invalidateComponentCaches("addAttachmentToComponent");
+        }
         return new ResponseEntity<>(halComponent, HttpStatus.OK);
     }
 
@@ -850,6 +870,9 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
         HalResource<Component> halComponent = createHalComponent(component, user);
         if (updateComponentStatus == RequestStatus.SENT_TO_MODERATOR) {
             return new ResponseEntity(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
+        }
+        if (updateComponentStatus == RequestStatus.SUCCESS) {
+            cacheManager.invalidateComponentCaches("deleteAttachmentsFromComponent");
         }
         return new ResponseEntity<>(halComponent, HttpStatus.OK);
     }
@@ -1193,6 +1216,10 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
         Component component = componentService.getComponentForUserById(release.getComponentId(),sw360User);
         HttpStatus status = HttpStatus.OK;
         HalResource<Component> halResource = createHalComponent(component, sw360User);
+        if(halResource != null){
+            cacheManager.invalidateComponentCaches("importSBOM");
+            cacheManager.invalidateReleaseCaches("importSBOM");
+        }
         return new ResponseEntity<>(halResource, status);
     }
 
@@ -1307,7 +1334,10 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
 
         // perform the real merge, update merge target and delete merge sources
         RequestStatus requestStatus = componentService.mergeComponents(mergeTargetId, mergeSourceId, mergeSelection, sw360User);
-
+        if(requestStatus == RequestStatus.SUCCESS){
+            cacheManager.invalidateComponentCaches("mergeComponents");
+            cacheManager.invalidateReleaseCaches("mergeComponents");
+        }
         return new ResponseEntity<>(requestStatus, HttpStatus.OK);
     }
 
@@ -1409,7 +1439,10 @@ public class ComponentController implements RepresentationModelProcessor<Reposit
 
         // perform the real merge, update merge target and delete merge source
         RequestStatus requestStatus = componentService.splitComponents(srcComponent, targetComponent, sw360User);
-
+        if(requestStatus == RequestStatus.SUCCESS){
+            cacheManager.invalidateComponentCaches("splitComponents");
+            cacheManager.invalidateReleaseCaches("splitComponents");
+        }
         return new ResponseEntity<>(requestStatus, HttpStatus.OK);
     }
 
