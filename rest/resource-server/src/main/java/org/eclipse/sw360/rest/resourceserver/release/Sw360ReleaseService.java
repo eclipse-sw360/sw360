@@ -377,7 +377,7 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
             throw new BadRequestClientException(
                     "Release name and version field cannot be empty or contain only whitespace character");
         } else if (requestStatus == RequestStatus.DUPLICATE_ATTACHMENT) {
-            throw new RuntimeException("Multiple attachments with same name or content cannot be present in attachment list.");
+            throw new HttpClientErrorException(HttpStatus.CONFLICT, "Multiple attachments with same name or content cannot be present in attachment list.");
         } else if (requestStatus == RequestStatus.DUPLICATE) {
             throw new HttpClientErrorException(HttpStatus.CONFLICT,
                     "A release with the same name and version already exists.");
