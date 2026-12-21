@@ -1078,16 +1078,24 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
     private int getAttachmentSizeInMB(Sw360AttachmentService attachmentService, String attachmentId, Release release,
             User user) throws TException {
         int attachmentSizeinBytes = 0;
-        try (ByteArrayOutputStream attachmentOutputStream = new ByteArrayOutputStream();
-                InputStream streamToAttachments = attachmentService.getStreamToAttachments(
-                        Collections.singleton(attachmentService.getAttachmentContent(attachmentId)), user, release)) {
-            attachmentSizeinBytes = FileCopyUtils.copy(streamToAttachments, attachmentOutputStream);
+        try {
+            attachmentSizeinBytes = readAttachmentBytes(attachmentService, attachmentId, release, user);
         } catch (IOException exp) {
             log.error("Release : " + release.getId()
                     + " .Error occurred while calculation attachment size.Attachment ID : " + attachmentId);
         }
 
         return (attachmentSizeinBytes / 1024) / 1024;
+    }
+
+    private int readAttachmentBytes(Sw360AttachmentService attachmentService, String attachmentId, Release release,
+                                    User user) throws TException, IOException {
+        InputStream streamToAttachments = attachmentService.getStreamToAttachments(
+                Collections.singleton(attachmentService.getAttachmentContent(attachmentId)), user, release);
+        try (ByteArrayOutputStream attachmentOutputStream = new ByteArrayOutputStream();
+        InputStream in = streamToAttachments) {
+            return FileCopyUtils.copy(in, attachmentOutputStream);
+        }
     }
 
     private void triggerUploadScanAndReportStep(Sw360AttachmentService attachmentService,
