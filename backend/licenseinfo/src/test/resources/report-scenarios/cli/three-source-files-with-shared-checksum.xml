@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright Siemens AG, 2026. Part of the SW360 Portal Project.
+     SPDX-License-Identifier: EPL-2.0 -->
+<ComponentLicenseInformation component="File list example" version="1.5">
+  <License type="global" name="MIT" spdxidentifier="MIT">
+    <Content>Example permission text.</Content>
+    <Files>src/start.c, src/copy.c, src/end.c</Files>
+    <FileHash>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</FileHash>
+  </License>
+  <Obligation>
+    <Topic>Dummy obligation topic</Topic>
+    <Text>Dummy obligation text.</Text>
+  </Obligation>
+</ComponentLicenseInformation>
