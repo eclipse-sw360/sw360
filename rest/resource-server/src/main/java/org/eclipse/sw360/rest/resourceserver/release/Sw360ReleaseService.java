@@ -20,7 +20,6 @@ import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import lombok.NonNull;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.thrift.TException;
 import org.apache.thrift.transport.TTransportException;
@@ -65,10 +64,13 @@ import org.eclipse.sw360.rest.resourceserver.core.HalResource;
 import org.eclipse.sw360.rest.resourceserver.core.RestControllerHelper;
 import org.eclipse.sw360.rest.resourceserver.project.Sw360ProjectService;
 import org.jetbrains.annotations.NotNull;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.rest.webmvc.ResourceNotFoundException;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.FileCopyUtils;
@@ -95,10 +97,12 @@ import static org.eclipse.sw360.datahandler.common.WrappedException.wrapTExcepti
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -109,14 +113,15 @@ import org.eclipse.sw360.datahandler.thrift.projects.ProjectService;
 
 @Service
 @Slf4j
-@RequiredArgsConstructor
 public class Sw360ReleaseService implements AwareOfRestServices<Release> {
 
-    @NonNull
-    private RestControllerHelper rch;
+    private final RestControllerHelper rch;
 
-    @NonNull
     private final Sw360ProjectService projectService;
+
+    private final ThreadPoolTaskExecutor fossologyTaskExecutor;
+
+    private final ThreadPoolTaskScheduler fossologyTaskScheduler;
 
     private static FossologyService.Iface fossologyClient;
     private static final String RESPONSE_STATUS_VALUE_COMPLETED = "Completed";
@@ -127,6 +132,13 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
     private static final String LICENSE_NAME_WITH_TEXT_TEXT = "text";
     private static final String LICENSE_NAME_WITH_TEXT_ERROR = "error";
     private static final String LICENSE_NAME_WITH_TEXT_FILE = "file";
+
+    public Sw360ReleaseService(@NonNull RestControllerHelper rch, @NonNull Sw360ProjectService projectService, @Qualifier("fossologyTaskExecutor") ThreadPoolTaskExecutor fossologyTaskExecutor, @Qualifier("fossologyTaskScheduler") ThreadPoolTaskScheduler fossologyTaskScheduler) {
+        this.rch = rch;
+        this.projectService = projectService;
+        this.fossologyTaskExecutor = fossologyTaskExecutor;
+        this.fossologyTaskScheduler = fossologyTaskScheduler;
+    }
 
     public List<Release> getReleasesForUser(User sw360User) throws TException {
         ComponentService.Iface sw360ComponentClient = getThriftComponentClient();
@@ -1027,14 +1039,13 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
             return mapOfLocks.get(relId);
         };
 
+        AtomicReference<ScheduledFuture<?>> activeScheduleRef = new AtomicReference<>();
         Runnable asyncRunnable = () -> wrapTException(() -> {
             ReentrantLock lockObj = locks.apply(releaseId);
-            ScheduledExecutorService service = null;
 
             try {
                 if (lockObj.tryLock()) {
-                    service = Executors.newSingleThreadScheduledExecutor();
-                    triggerUploadScanAndReportStep(attachmentService, service, fossologyProcessFinal, release, user,
+                    triggerUploadScanAndReportStep(attachmentService, activeScheduleRef, fossologyProcessFinal, release, user,
                             attachmentId, uploadDescription);
                 }
             } catch (Exception exp) {
@@ -1042,8 +1053,9 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
                         new Object[] { releaseId, exp.getMessage() }));
             } finally {
                 log.info("Release : " + releaseId + " .Fossology Process exited, removing lock.");
-                if (service != null)
-                    service.shutdownNow();
+                ScheduledFuture<?> activeSchedule = activeScheduleRef.getAndSet(null);
+                if (activeSchedule != null)
+                    activeSchedule.cancel(true);
                 if (lockObj.isHeldByCurrentThread()) {
                     lockObj.unlock();
                     mapOfLocks.remove(releaseId);
@@ -1051,8 +1063,7 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
             }
         });
 
-        Thread asyncThread = new Thread(asyncRunnable);
-        asyncThread.start();
+        fossologyTaskExecutor.execute(asyncRunnable);
     }
 
     private String validateNumberOfSrcAttachedAndGetAttachmentId(String releaseId, User user) throws TException {
@@ -1091,7 +1102,7 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
     }
 
     private void triggerUploadScanAndReportStep(Sw360AttachmentService attachmentService,
-            ScheduledExecutorService service, ExternalToolProcess fossologyProcess, Release release, User user,
+            AtomicReference<ScheduledFuture<?>> activeScheduleRef, ExternalToolProcess fossologyProcess, Release release, User user,
             String attachmentId, String uploadDescription) throws TException {
 
         int scanTriggerRetriesCount = 0, reportGenerateTriggerRetries = 0, reportGeneratestatusCheckCount = 0,
@@ -1120,19 +1131,18 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
         }
 
         if (isUploadStepCompletedSuccessfully(fossologyProcessLocal, releaseId)
-                && isUnpackSuccessFull(service, fossologyProcessLocal.getProcessSteps().get(0).getResult(),
+                && isUnpackSuccessFull(activeScheduleRef, fossologyProcessLocal.getProcessSteps().get(0).getResult(),
                         timeIntervalToCheckUnpackScanStatus, releaseId)) {
 
             if (!isScanStepInCompletedSuccessfully(fossologyProcessLocal, releaseId)) {
                 while (++scanTriggerRetriesCount < maxRetries
                         && !isScanTriggerSuccessfull(fossologyProcessLocal, releaseId)) {
                     log.info("Release : " + releaseId + " .Triggering Scan Step.");
-                    future = service.schedule(processRunnable, 5, TimeUnit.SECONDS);
-                    fossologyProcessLocal = getFutureResult(future);
+                    fossologyProcessLocal = scheduleAndAwait(activeScheduleRef, processRunnable, 5, releaseId);
                 }
             }
 
-            if (isScanTriggerSuccessfull(fossologyProcessLocal, releaseId) && isScanSuccessFull(service,
+            if (isScanTriggerSuccessfull(fossologyProcessLocal, releaseId) && isScanSuccessFull(activeScheduleRef,
                     fossologyProcessLocal.getProcessSteps().get(1).getProcessStepIdInTool(),
                     timeIntervalToCheckUnpackScanStatus, releaseId)) {
 
@@ -1142,15 +1152,13 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
                     while (++reportGenerateTriggerRetries < maxRetries
                             && !isReportTriggerSuccessfull(fossologyProcessLocal, releaseId)) {
                         log.info("Release : " + releaseId + " .Triggering Report Step.");
-                        future = service.schedule(processRunnable, 5, TimeUnit.SECONDS);
-                        fossologyProcessLocal = getFutureResult(future);
+                        fossologyProcessLocal = scheduleAndAwait(activeScheduleRef, processRunnable, 5, releaseId);
                     }
 
                     if (isReportTriggerSuccessfull(fossologyProcessLocal, releaseId)) {
                         do {
                             log.info("Release : " + releaseId + " .Triggering Report Generation and attach to Release.");
-                            future = service.schedule(processRunnable, 10, TimeUnit.SECONDS);
-                            fossologyProcessLocal = getFutureResult(future);
+                            fossologyProcessLocal = scheduleAndAwait(activeScheduleRef, processRunnable, 10, releaseId);
                         } while (++reportGeneratestatusCheckCount < maxRetries
                                 && isReportGenerationInProgress(fossologyProcessLocal, releaseId));
                     }
@@ -1162,6 +1170,36 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
                             fossologyProcessLocal.getProcessStatus());
                 }
             }
+        }
+    }
+
+    private <T> T scheduleAndAwait(AtomicReference<ScheduledFuture<?>> activeScheduleRef, Callable<T> callable, long delaySeconds, String releaseId) {
+        CompletableFuture<T> future = new CompletableFuture<>();
+        ScheduledFuture<?> scheduledFuture = fossologyTaskScheduler.schedule(() -> {
+            if(future.isCancelled() || future.isDone()) {
+                return;
+            }
+            try {
+                future.complete(callable.call());
+            } catch (Throwable e) {
+                future.completeExceptionally(e);
+            }
+        }, Instant.now().plusSeconds(delaySeconds));
+        activeScheduleRef.set(scheduledFuture);
+
+        try {
+            return future.get();
+        } catch (InterruptedException e) {
+            scheduledFuture.cancel(true);
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            throw new RuntimeException("Interrupted while waiting for Fossology Process for release : " + releaseId, e);
+        }catch (ExecutionException e) {
+            scheduledFuture.cancel(false);
+            Throwable cause = e.getCause() != null  ? e.getCause() : e;
+            throw new RuntimeException("Execution of Fossology Process failed for release : " + releaseId, cause);
+        }finally {
+            activeScheduleRef.compareAndSet(scheduledFuture, null);
         }
     }
 
@@ -1265,7 +1303,7 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
         return status;
     }
 
-    private boolean isUnpackSuccessFull(ScheduledExecutorService service, String uploadId, int timeInterval,
+    private boolean isUnpackSuccessFull(AtomicReference<ScheduledFuture<?>> activeScheduleRef, String uploadId, int timeInterval,
             String releaseId) throws TException {
         int unpackStatusCheckCount = 0, maxRetries = 15;
         ScheduledFuture<RequestStatus> future = null;
@@ -1279,8 +1317,7 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
 
         RequestStatus unpackStatus = RequestStatus.FAILURE;
         do {
-            future = service.schedule(unpackStatusRunnable, timeInterval, TimeUnit.SECONDS);
-            unpackStatus = getFutureResult(future);
+            unpackStatus = scheduleAndAwait(activeScheduleRef, unpackStatusRunnable, timeInterval, releaseId);
             log.info(String.format("Release : %s .Unpack Status : %s , timeinterval : %s sec",
                     new Object[] { releaseId, unpackStatus.name(), timeInterval }));
         } while (++unpackStatusCheckCount < maxRetries && unpackStatus == RequestStatus.PROCESSING);
@@ -1288,7 +1325,7 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
         return unpackStatus == RequestStatus.SUCCESS;
     }
 
-    private boolean isScanSuccessFull(ScheduledExecutorService service, String scanJobId, int timeInterval,
+    private boolean isScanSuccessFull(AtomicReference<ScheduledFuture<?>> activeScheduleRef, String scanJobId, int timeInterval,
             String releaseId) throws TException {
         int scanStatusCheckCount = 0, maxRetries = 15;
         ScheduledFuture<Object[]> future = null;
@@ -1302,8 +1339,7 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
 
         RequestStatus scanStatus = RequestStatus.FAILURE;
         do {
-            future = service.schedule(scanStatusRunnable, timeInterval, TimeUnit.SECONDS);
-            Object[] scanStatusWithETA = getFutureResult(future);
+            Object[] scanStatusWithETA = scheduleAndAwait(activeScheduleRef, scanStatusRunnable, timeInterval, releaseId);
             scanStatus = (RequestStatus) scanStatusWithETA[0];
             Object eta = scanStatusWithETA[1];
 
@@ -1315,14 +1351,6 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
         } while (++scanStatusCheckCount < maxRetries && scanStatus == RequestStatus.PROCESSING);
 
         return scanStatus == RequestStatus.SUCCESS;
-    }
-
-    private <T> T getFutureResult(ScheduledFuture<T> future) {
-        try {
-            return future.get();
-        } catch (InterruptedException | ExecutionException exp) {
-            throw new RuntimeException("Execution of Fossology Process failed:" + exp.getMessage());
-        }
     }
 
     private RequestStatus checkUnpackCompletedSuccessfully(FossologyService.Iface sw360FossologyClient, String uploadId,

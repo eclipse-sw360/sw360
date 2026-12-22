@@ -24,6 +24,7 @@ import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.rest.resourceserver.core.RestControllerHelper;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentType;
 import org.eclipse.sw360.datahandler.thrift.users.User;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -34,6 +35,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.mockito.MockedStatic;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -50,16 +52,34 @@ import static org.mockito.Mockito.verify;
 public class Sw360ProjectServiceTest {
 
     private Sw360ProjectService projectService;
+    private ThreadPoolTaskExecutor releaseTaskExecutor;
 
     @BeforeEach
     public void setUp() {
-        projectService = spy(new Sw360ProjectService(mock(RestControllerHelper.class)));
+        releaseTaskExecutor = createReleaseExecutor();
+        projectService = spy(new Sw360ProjectService(mock(RestControllerHelper.class), releaseTaskExecutor));
+    }
+
+    @AfterEach
+    public void tearDown() {
+        if(releaseTaskExecutor != null) {
+            releaseTaskExecutor.shutdown();
+        }
+    }
+
+    private ThreadPoolTaskExecutor createReleaseExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setThreadNamePrefix("test-sw360-release-");
+        executor.initialize();
+        return executor;
     }
 
     @Test
     public void should_keep_jvm_wide_executor_available_across_service_instances() throws TException {
         checkLinkedReleaseCliSelection(false);
-        projectService = spy(new Sw360ProjectService(mock(RestControllerHelper.class)));
+        projectService = spy(new Sw360ProjectService(mock(RestControllerHelper.class), releaseTaskExecutor));
         checkLinkedReleaseCliSelection(false);
     }
 
