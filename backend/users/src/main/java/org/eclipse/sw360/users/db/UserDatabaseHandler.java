@@ -162,21 +162,22 @@ public class UserDatabaseHandler {
     }
 
     public RequestSummary importFileToDB(String pathFolder)  {
+        RequestSummary requestSummary = new RequestSummary().setTotalAffectedElements(0).setMessage("");
+        if (!IMPORT_DEPARTMENT_STATUS.compareAndSet(false, true)) {
+            return requestSummary.setRequestStatus(RequestStatus.PROCESSING);
+        }
         departmentDuplicate = new ArrayList<>();
         emailDoNotExist = new ArrayList<>();
         List<String> listFileSuccess = new ArrayList<>();
         List<String> listFileFail = new ArrayList<>();
-        RequestSummary requestSummary = new RequestSummary().setTotalAffectedElements(0).setMessage("");
-        DepartmentConfigDTO configDTO = readFileDepartmentConfig.readFileJson();
-        String pathFolderLog = configDTO.getPathFolderLog();
+        String pathFolderLog = null;
         Map<String, List<String>> mapArrayList = new HashMap<>();
-        if (!IMPORT_DEPARTMENT_STATUS.compareAndSet(false, true)) {
-            return requestSummary.setRequestStatus(RequestStatus.PROCESSING);
-        }
-        Calendar calendar = Calendar.getInstance(Locale.getDefault());
-        String lastRunningTime = dateFormat.format(calendar.getTime());
-        readFileDepartmentConfig.writeLastRunningTimeConfig(lastRunningTime);
         try {
+            DepartmentConfigDTO configDTO = readFileDepartmentConfig.readFileJson();
+            pathFolderLog = configDTO.getPathFolderLog();
+            Calendar calendar = Calendar.getInstance(Locale.getDefault());
+            String lastRunningTime = dateFormat.format(calendar.getTime());
+            readFileDepartmentConfig.writeLastRunningTimeConfig(lastRunningTime);
             FileUtil.writeLogToFile(TITLE, "START IMPORT DEPARTMENT", "", pathFolderLog);
             Set<String> files = FileUtil.listPathFiles(pathFolder);
             for (String file : files) {
@@ -219,10 +220,14 @@ public class UserDatabaseHandler {
             String msg = "Unexpected error during department import";
             requestSummary.setMessage(msg);
             requestSummary.setRequestStatus(RequestStatus.FAILURE);
-            FileUtil.writeLogToFile(TITLE, "UNEXPECTED ERROR: " + e.getMessage(), "", pathFolderLog);
+            if (pathFolderLog != null) {
+                FileUtil.writeLogToFile(TITLE, "UNEXPECTED ERROR: " + e.getMessage(), "", pathFolderLog);
+            }
         } finally {
-            FileUtil.writeLogToFile(TITLE, "[ FILE SUCCESS: " + listFileSuccess.size() + " - " + "FILE FAIL: " + listFileFail.size() + " - " + "TOTAL FILE: " + (listFileSuccess.size() + listFileFail.size()) + " ]", "Complete The File Import", pathFolderLog);
-            FileUtil.writeLogToFile(TITLE, "END IMPORT DEPARTMENT", "", pathFolderLog);
+            if (pathFolderLog != null) {
+                FileUtil.writeLogToFile(TITLE, "[ FILE SUCCESS: " + listFileSuccess.size() + " - " + "FILE FAIL: " + listFileFail.size() + " - " + "TOTAL FILE: " + (listFileSuccess.size() + listFileFail.size()) + " ]", "Complete The File Import", pathFolderLog);
+                FileUtil.writeLogToFile(TITLE, "END IMPORT DEPARTMENT", "", pathFolderLog);
+            }
             IMPORT_DEPARTMENT_STATUS.set(false);
         }
 
