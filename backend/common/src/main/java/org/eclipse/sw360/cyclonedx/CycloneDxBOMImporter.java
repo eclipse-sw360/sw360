@@ -164,7 +164,6 @@ public class CycloneDxBOMImporter {
         RequestSummary requestSummary = new RequestSummary();
         Map<String, String> messageMap = new HashMap<>();
         requestSummary.setRequestStatus(RequestStatus.FAILURE);
-        String fileExtension = Files.getFileExtension(attachmentContent.getFilename());
         Parser parser;
 
         final UserGroup allowedUserGroup = SW360Utils.readConfig(SW360ConfigKeys.SBOM_IMPORT_EXPORT_ACCESS_USER_ROLE, UserGroup.USER);
@@ -175,6 +174,12 @@ public class CycloneDxBOMImporter {
             requestSummary.setRequestStatus(RequestStatus.ACCESS_DENIED);
             return requestSummary;
         }
+
+        if (attachmentContent == null || CommonUtils.isNullEmptyOrWhitespace(attachmentContent.getFilename())) {
+            requestSummary.setMessage("Invalid attachment content: filename is missing.");
+            return requestSummary;
+        }
+        String fileExtension = Files.getFileExtension(attachmentContent.getFilename());
 
         if (fileExtension.equalsIgnoreCase(SW360Constants.XML_FILE_EXTENSION)) {
             parser = new XmlParser();
@@ -195,7 +200,7 @@ public class CycloneDxBOMImporter {
 
             long vcsCount = getVcsToComponentMap(components).size();
             long componentsCount = components.size();
-            org.cyclonedx.model.Component compMetadata = bomMetadata.getComponent();
+            org.cyclonedx.model.Component compMetadata = bomMetadata != null ? bomMetadata.getComponent() : null;
             Map<String, List<org.cyclonedx.model.Component>> vcsToComponentMap = new HashMap<>();
 
             if (!SW360Utils.readConfig(IS_PACKAGE_PORTLET_ENABLED, true)) {
@@ -350,9 +355,11 @@ public class CycloneDxBOMImporter {
                     messageMap.put("fileName", attachmentContent.getFilename());
                     final StringBuilder fileName = new StringBuilder(attachmentContent.getFilename())
                             .append("_ImportStatus_").append(SW360Utils.getCreatedOnTime().replaceAll(COLON_REGEX, HYPHEN)).append(DOT).append(SW360Constants.JSON_FILE_EXTENSION);
-                    final InputStream inStream = IOUtils.toInputStream(convertCollectionToJSONString(messageMap), Charset.defaultCharset());
                     final AttachmentContent importResultAttachmentContent = makeAttachmentContent(fileName.toString(), MediaType.JSON_UTF_8.toString());
-                    Attachment attachment = new AttachmentFrontendUtils().uploadAttachmentContent(importResultAttachmentContent, inStream, user);
+                    Attachment attachment;
+                    try (InputStream inStream = IOUtils.toInputStream(convertCollectionToJSONString(messageMap), Charset.defaultCharset())) {
+                        attachment = new AttachmentFrontendUtils().uploadAttachmentContent(importResultAttachmentContent, inStream, user);
+                    }
                     attachment.setAttachmentType(AttachmentType.OTHER);
                     StringBuilder comment = new StringBuilder("Auto Generated: CycloneDX SBOM import result for: '").append(attachmentContent.getFilename()).append("'");
                     attachment.setCreatedComment(comment.toString());
@@ -366,7 +373,9 @@ public class CycloneDxBOMImporter {
                         log.info("failed to link SBOM Import status attachment to project with status: " + updateStatus);
                     }
                 } catch (SW360Exception e) {
-                    log.error("An error occurred while updating project from SBOM: " + e.getMessage());
+                    String reason = e.getWhy() != null ? e.getWhy() : e.getMessage();
+                    log.error("An error occurred while updating project from SBOM: " + reason, e);
+                    requestSummary.setRequestStatus(RequestStatus.FAILURE);
                     requestSummary.setMessage("An error occurred while updating project during SBOM import, please delete the project and re-import SBOM!");
                     return requestSummary;
                 }
@@ -374,15 +383,20 @@ public class CycloneDxBOMImporter {
 
         } catch (IOException e) {
             log.error("IOException occurred while importing CycloneDX SBoM: ", e);
+            requestSummary.setRequestStatus(RequestStatus.FAILURE);
             requestSummary.setMessage("IOException occurred while importing CycloneDX SBoM: " + e.getMessage());
         } catch (ParseException e) {
             log.error("ParseException occurred while importing CycloneDX SBoM: ", e);
+            requestSummary.setRequestStatus(RequestStatus.FAILURE);
             requestSummary.setMessage("ParseException occurred while importing CycloneDX SBoM: " + e.getMessage());
         } catch (SW360Exception e) {
             log.error("SW360Exception occurred while importing CycloneDX SBoM: ", e);
-            requestSummary.setMessage("SW360Exception occurred while importing CycloneDX SBoM: " + e.getMessage());
+            requestSummary.setRequestStatus(RequestStatus.FAILURE);
+            String reason = e.getWhy() != null ? e.getWhy() : e.getMessage();
+            requestSummary.setMessage("SW360Exception occurred while importing CycloneDX SBoM: " + reason);
         } catch (Exception e) {
             log.error("Exception occurred while importing CycloneDX SBoM: ", e);
+            requestSummary.setRequestStatus(RequestStatus.FAILURE);
             requestSummary.setMessage("An Exception occurred while importing CycloneDX SBoM: " + e.getMessage());
         }
         return requestSummary;
