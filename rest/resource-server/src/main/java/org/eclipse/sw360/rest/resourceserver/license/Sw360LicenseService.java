@@ -250,16 +250,8 @@ public class Sw360LicenseService {
         try {
             LicenseService.Iface sw360LicenseClient = getThriftLicenseClient();
             Map<String, InputStream> fileNameToStreams = (new LicsExporter(sw360LicenseClient)).getFilenameToCSVStreams();
-            final ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-            try (ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
-                for (Map.Entry<String, InputStream> entry : fileNameToStreams.entrySet()) {
-                    try (InputStream in = entry.getValue()) {
-                        ZipTools.addToZip(zipOutputStream, entry.getKey(), in);
-                    }
-                }
-                zipOutputStream.finish();
-            }
-            final ByteArrayInputStream zipFile = new ByteArrayInputStream(byteArrayOutputStream.toByteArray());
+            byte[] archiveBytes = buildLicenseArchive(fileNameToStreams);
+            final ByteArrayInputStream zipFile = new ByteArrayInputStream(archiveBytes);
             String filename = "LicensesBackup_" + SW360Utils.getCreatedOn() + ".lics";
             response.setContentType(CONTENT_TYPE);
             response.setHeader("Content-Disposition", String.format("attachment; filename=\"%s\"", filename));
@@ -270,6 +262,23 @@ public class Sw360LicenseService {
             } else {
                 throw new RuntimeException(exp.getWhy());
             }
+        }
+    }
+
+    private byte[] buildLicenseArchive(Map<String, InputStream> fileNameToStreams) throws IOException {
+        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+        try (ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
+            for (Map.Entry<String, InputStream> entry : fileNameToStreams.entrySet()) {
+                addEntryToZip(zipOutputStream, entry.getKey(), entry.getValue());
+            }
+            zipOutputStream.finish();
+        }
+        return byteArrayOutputStream.toByteArray();
+    }
+
+    private void addEntryToZip(ZipOutputStream zipOutputStream, String entryName, InputStream in) throws IOException {
+        try (InputStream entryStream = in) {
+            ZipTools.addToZip(zipOutputStream, entryName, entryStream);
         }
     }
 
