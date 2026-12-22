@@ -47,6 +47,16 @@ class NewRequestBuilderImpl implements RequestBuilder {
     private BodyPublisher body;
 
     /**
+     * The media type derived from the body builder, if any.
+     */
+    private String bodyMediaType;
+
+    /**
+     * Tracks whether an explicit Content-Type header was added.
+     */
+    private boolean hasContentTypeHeader;
+
+    /**
      * Creates a new instance of {@code NewRequestBuilderImpl} to build a new
      * request.
      *
@@ -72,6 +82,9 @@ class NewRequestBuilderImpl implements RequestBuilder {
 
     @Override
     public RequestBuilder header(String name, String value) {
+        if ("Content-Type".equalsIgnoreCase(name)) {
+            hasContentTypeHeader = true;
+        }
         requestBuilder.header(name, value);
         return this;
     }
@@ -84,6 +97,7 @@ class NewRequestBuilderImpl implements RequestBuilder {
         NewRequestBodyBuilderImpl bodyBuilder = new NewRequestBodyBuilderImpl(mapper);
         bodyProducer.accept(bodyBuilder);
         body = bodyBuilder.getBody();
+        bodyMediaType = bodyBuilder.getMediaType();
         return this;
     }
 
@@ -106,6 +120,9 @@ class NewRequestBuilderImpl implements RequestBuilder {
      */
     public HttpRequest build() {
         BodyPublisher requestBody = (getBody() != null) ? getBody() : BodyPublishers.noBody();
+        if (!hasContentTypeHeader && bodyMediaType != null && !bodyMediaType.isBlank()) {
+            requestBuilder.header("Content-Type", bodyMediaType);
+        }
         return requestBuilder.method(httpMethod, requestBody).build();
     }
 
