@@ -131,7 +131,7 @@ public class CycloneDxBOMExporter {
                 return summary;
             }
 
-            org.cyclonedx.model.Component metadataComp = getMetadataComponent(project);
+            org.cyclonedx.model.Component metadataComp = getMetadataComponent(project, user);
             Tool tool = getTool();
             Metadata metadata = new Metadata();
             metadata.setComponent(metadataComp);
@@ -169,9 +169,10 @@ public class CycloneDxBOMExporter {
         return tool;
     }
 
-    private org.cyclonedx.model.Component getMetadataComponent(Project project) {
+    private org.cyclonedx.model.Component getMetadataComponent(Project project, User exportUser) {
         org.cyclonedx.model.Component component = new org.cyclonedx.model.Component();
-        component.setAuthor(user.getEmail());
+        User effectiveUser = exportUser != null ? exportUser : this.user;
+        component.setAuthor(effectiveUser != null ? CommonUtils.nullToEmptyString(effectiveUser.getEmail()) : "");
         component.setDescription(CommonUtils.nullToEmptyString(project.getDescription()));
         component.setName(project.getName());
         component.setVersion(CommonUtils.nullToEmptyString(project.getVersion()));
@@ -182,32 +183,25 @@ public class CycloneDxBOMExporter {
 
     private List<org.cyclonedx.model.Component> getCycloneDxComponentsFromSw360Releases(List<Release> releases, List<Component> components) {
         List<org.cyclonedx.model.Component> comps = Lists.newArrayList();
-        Map<String, Component> compIdToComponentMap = components.stream()
+        Map<String, Component> compIdToComponentMap = CommonUtils.nullToEmptyList(components).stream()
+                .filter(Objects::nonNull)
+                .filter(comp -> comp.getId() != null)
                 .map(comp -> new AbstractMap.SimpleEntry<>(comp.getId(), comp))
                 .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue, (oldVal, newVal) -> newVal));
         for (Release release : releases) {
-            Component sw360Comp = compIdToComponentMap.get(release.getComponentId());
+            Component sw360Comp = release.getComponentId() != null
+                    ? compIdToComponentMap.get(release.getComponentId())
+                    : null;
             org.cyclonedx.model.Component comp = new org.cyclonedx.model.Component();
             comp.setName(release.getName());
             comp.setVersion(release.getVersion());
-            comp.setDescription(CommonUtils.nullToEmptyString(sw360Comp.getDescription()));
+            comp.setDescription(sw360Comp != null ? CommonUtils.nullToEmptyString(sw360Comp.getDescription()) : "");
 
-            // set package URL
+            // set package URL, falling back to parent component when release defines no PURL
             Set<String> purlSet = new TreeSet<>();
-            if (!CommonUtils.isNullOrEmptyMap(release.getExternalIds())) {
-                if (release.getExternalIds().containsKey(SW360Constants.PACKAGE_URL)) {
-                    purlSet.addAll(getPurlFromSw360Document(release.getExternalIds(), SW360Constants.PACKAGE_URL));
-                }
-                if ( release.getExternalIds().containsKey(SW360Constants.PURL_ID)) {
-                    purlSet.addAll(getPurlFromSw360Document(release.getExternalIds(), SW360Constants.PURL_ID));
-                }
-            } else if (!CommonUtils.isNullOrEmptyMap(sw360Comp.getExternalIds())) {
-                if (sw360Comp.getExternalIds().containsKey(SW360Constants.PACKAGE_URL)) {
-                    purlSet.addAll(getPurlFromSw360Document(sw360Comp.getExternalIds(), SW360Constants.PACKAGE_URL));
-                }
-                if ( sw360Comp.getExternalIds().containsKey(SW360Constants.PURL_ID)) {
-                    purlSet.addAll(getPurlFromSw360Document(sw360Comp.getExternalIds(), SW360Constants.PURL_ID));
-                }
+            addPurlsFromExternalIds(release.getExternalIds(), purlSet);
+            if (purlSet.isEmpty() && sw360Comp != null) {
+                addPurlsFromExternalIds(sw360Comp.getExternalIds(), purlSet);
             }
             if (CommonUtils.isNotEmpty(purlSet)) {
                 comp.setPurl(String.join(", ", purlSet));
@@ -218,7 +212,7 @@ public class CycloneDxBOMExporter {
             }
 
             // set CycloneDx component type
-            if (sw360Comp.isSetCdxComponentType()) {
+            if (sw360Comp != null && sw360Comp.isSetCdxComponentType()) {
                 comp.setType(getCdxComponentType(sw360Comp.getCdxComponentType()));
             }
 
@@ -230,23 +224,25 @@ public class CycloneDxBOMExporter {
                 extRef.setUrl(release.getRepository().getUrl());
                 extRefs.add(extRef);
             }
-            if (CommonUtils.isNotNullEmptyOrWhitespace(sw360Comp.getHomepage())) {
-                ExternalReference extRef = new ExternalReference();
-                extRef.setType(org.cyclonedx.model.ExternalReference.Type.WEBSITE);
-                extRef.setUrl(sw360Comp.getHomepage());
-                extRefs.add(extRef);
-            }
-            if (CommonUtils.isNotNullEmptyOrWhitespace(sw360Comp.getMailinglist())) {
-                ExternalReference extRef = new ExternalReference();
-                extRef.setType(org.cyclonedx.model.ExternalReference.Type.MAILING_LIST);
-                extRef.setUrl(sw360Comp.getMailinglist());
-                extRefs.add(extRef);
-            }
-            if (CommonUtils.isNotNullEmptyOrWhitespace(sw360Comp.getWiki())) {
-                ExternalReference extRef = new ExternalReference();
-                extRef.setType(org.cyclonedx.model.ExternalReference.Type.SUPPORT);
-                extRef.setUrl(sw360Comp.getWiki());
-                extRefs.add(extRef);
+            if (sw360Comp != null) {
+                if (CommonUtils.isNotNullEmptyOrWhitespace(sw360Comp.getHomepage())) {
+                    ExternalReference extRef = new ExternalReference();
+                    extRef.setType(org.cyclonedx.model.ExternalReference.Type.WEBSITE);
+                    extRef.setUrl(sw360Comp.getHomepage());
+                    extRefs.add(extRef);
+                }
+                if (CommonUtils.isNotNullEmptyOrWhitespace(sw360Comp.getMailinglist())) {
+                    ExternalReference extRef = new ExternalReference();
+                    extRef.setType(org.cyclonedx.model.ExternalReference.Type.MAILING_LIST);
+                    extRef.setUrl(sw360Comp.getMailinglist());
+                    extRefs.add(extRef);
+                }
+                if (CommonUtils.isNotNullEmptyOrWhitespace(sw360Comp.getWiki())) {
+                    ExternalReference extRef = new ExternalReference();
+                    extRef.setType(org.cyclonedx.model.ExternalReference.Type.SUPPORT);
+                    extRef.setUrl(sw360Comp.getWiki());
+                    extRefs.add(extRef);
+                }
             }
             if (CommonUtils.isNotEmpty(extRefs)) {
                 comp.setExternalReferences(extRefs);
@@ -267,6 +263,18 @@ public class CycloneDxBOMExporter {
             comps.add(comp);
         }
         return comps;
+    }
+
+    private void addPurlsFromExternalIds(Map<String, String> externalIds, Set<String> purlSet) {
+        if (CommonUtils.isNullOrEmptyMap(externalIds)) {
+            return;
+        }
+        if (externalIds.containsKey(SW360Constants.PACKAGE_URL)) {
+            purlSet.addAll(getPurlFromSw360Document(externalIds, SW360Constants.PACKAGE_URL));
+        }
+        if (externalIds.containsKey(SW360Constants.PURL_ID)) {
+            purlSet.addAll(getPurlFromSw360Document(externalIds, SW360Constants.PURL_ID));
+        }
     }
 
     private List<org.cyclonedx.model.Component> getCycloneDxComponentsFromSw360Packages(List<Package> packages) {
