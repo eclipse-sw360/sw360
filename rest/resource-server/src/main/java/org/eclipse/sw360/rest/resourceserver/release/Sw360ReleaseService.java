@@ -1078,9 +1078,9 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
     private int getAttachmentSizeInMB(Sw360AttachmentService attachmentService, String attachmentId, Release release,
             User user) throws TException {
         int attachmentSizeinBytes = 0;
-        try (ByteArrayOutputStream attachmentOutputStream = new ByteArrayOutputStream();
-                InputStream streamToAttachments = attachmentService.getStreamToAttachments(
-                        Collections.singleton(attachmentService.getAttachmentContent(attachmentId)), user, release)) {
+        ByteArrayOutputStream attachmentOutputStream = new ByteArrayOutputStream();
+        try (InputStream streamToAttachments = attachmentService.getStreamToAttachments(
+                Collections.singleton(attachmentService.getAttachmentContent(attachmentId)), user, release)) {
             attachmentSizeinBytes = FileCopyUtils.copy(streamToAttachments, attachmentOutputStream);
         } catch (IOException exp) {
             log.error("Release : " + release.getId()
