@@ -13,6 +13,9 @@ package org.eclipse.sw360.moderation.db;
 import org.eclipse.sw360.datahandler.thrift.components.Component;
 import org.eclipse.sw360.datahandler.thrift.moderation.ModerationRequest;
 
+import java.util.Collection;
+import java.util.Map;
+
 /**
  * Class for comparing a document with its counterpart in the database
  * Writes the difference (= additions and deletions) to the moderation request
@@ -55,6 +58,12 @@ public class ComponentModerationRequestGenerator extends ModerationRequestGenera
                     break;
             }
 
+            if (isEmptyValue(actualComponent.getFieldValue(field)) && isEmptyValue(updateComponent.getFieldValue(field))) {
+                // nothing changed in this edit (null/empty on both sides)
+                // keep what earlier pending edits accumulated
+                continue;
+            }
+
             if(actualComponent.getFieldValue(field) == null){
                 documentAdditions.setFieldValue(field, updateComponent.getFieldValue(field));
 
@@ -84,5 +93,15 @@ public class ComponentModerationRequestGenerator extends ModerationRequestGenera
         request.setComponentAdditions(documentAdditions);
         request.setComponentDeletions(documentDeletions);
         return request;
+    }
+
+    private static boolean isEmptyValue(Object value) {
+        return switch (value) {
+            case null -> true;
+            case CharSequence s -> s.isEmpty();
+            case Collection<?> c -> c.isEmpty();
+            case Map<?, ?> m -> m.isEmpty();
+            default -> false;
+        };
     }
 }
