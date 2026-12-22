@@ -53,13 +53,21 @@ public class Sw360ProjectServiceTest {
 
     @BeforeEach
     public void setUp() {
-        projectService = spy(new Sw360ProjectService(mock(RestControllerHelper.class)));
+        org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor executor = new org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(2);
+        executor.initialize();
+        projectService = spy(new Sw360ProjectService(mock(RestControllerHelper.class), executor));
     }
 
     @Test
     public void should_keep_jvm_wide_executor_available_across_service_instances() throws TException {
         checkLinkedReleaseCliSelection(false);
-        projectService = spy(new Sw360ProjectService(mock(RestControllerHelper.class)));
+        org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor executor = new org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(2);
+        executor.initialize();
+        projectService = spy(new Sw360ProjectService(mock(RestControllerHelper.class), executor));
         checkLinkedReleaseCliSelection(false);
     }
 

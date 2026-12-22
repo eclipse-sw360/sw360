@@ -138,6 +138,8 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
 
     @NonNull
     private RestControllerHelper rch;
+    @NonNull
+    private final ThreadPoolTaskExecutor releaseTaskExecutor;
 
     /**
      * This enum is used to indicate the status of the CLI update process.
@@ -154,18 +156,6 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
     }
 
     public record ProjectEccCounts(int classifiedCount, int openCount) {
-    }
-
-    private static final ThreadPoolTaskExecutor releaseTaskExecutor = createReleaseTaskExecutor();
-
-    private static ThreadPoolTaskExecutor createReleaseTaskExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(10);
-        executor.setMaxPoolSize(10);
-        executor.setThreadNamePrefix("sw360-release-worker-");
-        executor.setDaemon(true);
-        executor.initialize();
-        return executor;
     }
 
     public static final ImmutableSet<ObligationStatusInfo._Fields> SET_OF_LICENSE_OBLIGATION_FIELDS = ImmutableSet

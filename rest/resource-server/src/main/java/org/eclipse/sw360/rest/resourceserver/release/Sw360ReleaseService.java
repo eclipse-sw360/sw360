@@ -129,6 +129,9 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
     private static final String LICENSE_NAME_WITH_TEXT_ERROR = "error";
     private static final String LICENSE_NAME_WITH_TEXT_FILE = "file";
 
+    @NonNull
+    private final ThreadPoolTaskScheduler fossologyTaskScheduler;
+
     public List<Release> getReleasesForUser(User sw360User) throws TException {
         ComponentService.Iface sw360ComponentClient = getThriftComponentClient();
         return sw360ComponentClient.getAllReleasesForUser(sw360User);
@@ -1030,15 +1033,9 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
 
         Runnable asyncRunnable = () -> wrapTException(() -> {
             ReentrantLock lockObj = locks.apply(releaseId);
-            ScheduledExecutorService service = null;
-
             try {
                 if (lockObj.tryLock()) {
-                    ThreadPoolTaskScheduler taskScheduler = new ThreadPoolTaskScheduler();
-                    taskScheduler.setPoolSize(1);
-                    taskScheduler.setThreadNamePrefix("sw360-fossology-");
-                    taskScheduler.initialize();
-                    service = taskScheduler.getScheduledExecutor();
+                    ScheduledExecutorService service = fossologyTaskScheduler.getScheduledExecutor();
                     triggerUploadScanAndReportStep(attachmentService, service, fossologyProcessFinal, release, user,
                             attachmentId, uploadDescription);
                 }
@@ -1047,8 +1044,6 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
                         new Object[] { releaseId, exp.getMessage() }));
             } finally {
                 log.info("Release : " + releaseId + " .Fossology Process exited, removing lock.");
-                if (service != null)
-                    service.shutdownNow();
                 if (lockObj.isHeldByCurrentThread()) {
                     lockObj.unlock();
                     mapOfLocks.remove(releaseId);
