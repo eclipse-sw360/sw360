@@ -42,6 +42,11 @@ class NewRequestBodyBuilderImpl implements RequestBodyBuilder {
     private String fileName;
 
     /**
+     * Stores the media type of the request body.
+     */
+    private String mediaType;
+
+    /**
      * Creates a new {@code RequestBodyBuilderImpl} object and initializes it
      * with the JSON object mapper.
      *
@@ -55,6 +60,7 @@ class NewRequestBodyBuilderImpl implements RequestBodyBuilder {
     @Override
     public void string(String str, String mediaType) {
         initBody(BodyPublishers.ofString(str));
+        this.mediaType = mediaType;
     }
 
     @Override
@@ -63,6 +69,7 @@ class NewRequestBodyBuilderImpl implements RequestBodyBuilder {
             initBody(BodyPublishers.ofFile(path));
             Path fileNamePath = path.getFileName();
             fileName = (fileNamePath != null) ? fileNamePath.toString() : null;
+            this.mediaType = mediaType;
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
@@ -101,6 +108,16 @@ class NewRequestBodyBuilderImpl implements RequestBodyBuilder {
      */
     public String getFileName() {
         return fileName;
+    }
+
+    /**
+     * Returns the media type defined for this body, or {@code null} if none
+     * was provided.
+     *
+     * @return the media type for this body
+     */
+    public String getMediaType() {
+        return mediaType;
     }
 
     /**

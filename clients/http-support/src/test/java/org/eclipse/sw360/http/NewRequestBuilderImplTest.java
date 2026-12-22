@@ -68,4 +68,24 @@ public class NewRequestBuilderImplTest {
 
         assertThat(request.headers().firstValue("Content-Type")).hasValue("text/plain");
     }
+
+    @Test
+    public void testBodySetsContentTypeFromMediaTypeWhenNotExplicitlySet() {
+        requestBuilder.uri("http://example.org/releases");
+        requestBuilder.method(RequestBuilder.Method.POST);
+        requestBuilder.body(body -> body.string("{\"name\":\"test\"}", "application/json"));
+        HttpRequest request = requestBuilder.build();
+
+        assertThat(request.headers().firstValue("Content-Type")).hasValue("application/json");
+    }
+
+    @Test
+    public void testDoesNotOverrideExplicitContentTypeSetAfterBody() {
+        requestBuilder.uri("http://example.org/releases");
+        requestBuilder.body(body -> body.string("payload", "application/json"));
+        requestBuilder.header("Content-Type", "text/plain");
+        HttpRequest request = requestBuilder.build();
+
+        assertThat(request.headers().allValues("Content-Type")).containsExactly("text/plain");
+    }
 }
