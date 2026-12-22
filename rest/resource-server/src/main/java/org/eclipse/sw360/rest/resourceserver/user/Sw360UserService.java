@@ -22,6 +22,7 @@ import org.eclipse.sw360.datahandler.common.SW360ConfigKeys;
 import org.eclipse.sw360.datahandler.common.SW360Utils;
 import org.eclipse.sw360.datahandler.permissions.PermissionUtils;
 import org.eclipse.sw360.datahandler.thrift.AddDocumentRequestStatus;
+import org.eclipse.sw360.datahandler.thrift.RequestStatus;
 import org.eclipse.sw360.datahandler.thrift.AddDocumentRequestSummary;
 import org.eclipse.sw360.datahandler.thrift.ConfigFor;
 import org.eclipse.sw360.datahandler.thrift.PaginationData;
@@ -369,6 +370,23 @@ public class Sw360UserService {
         }
 
         return thriftUser != null;
+    }
+
+    public static boolean syncUser(UserCSV userRec, User existing, UserService.Iface client) {
+        try {
+            User updated = existing == null ? new User() : existing.deepCopy();
+            if (existing != null && !existing.getEmail().equals(userRec.getEmail())) {
+                updated.setFormerEmailAddresses(prepareFormerEmailAddresses(existing, userRec.getEmail()));
+            }
+            fillThriftUserFromUserCSV(updated, userRec);
+            if (existing == null) {
+                return client.addUser(updated).getRequestStatus() == AddDocumentRequestStatus.SUCCESS;
+            }
+            return client.updateUser(updated) == RequestStatus.SUCCESS;
+        } catch (TException | IllegalArgumentException e) {
+            log.error("Failed to import user {}", userRec.getEmail(), e);
+            return false;
+        }
     }
 
     /**

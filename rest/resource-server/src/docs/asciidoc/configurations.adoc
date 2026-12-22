@@ -14,6 +14,53 @@
 
 The configurations resource is used to list SW360 configurations information.
 
+==== Applying UI customization changes
+
+Only users whose primary role is `SUPER_ADMIN` can edit UI customization or change
+`ui.customization.live.updates`. Existing `ADMIN` and `SW360_ADMIN` users cannot grant this role
+or modify super-administrator accounts through user administration or CSV import.
+All authenticated users can still read the customization configuration to render the interface.
+
+The first super administrator must be provisioned by a trusted infrastructure operator. For a
+Keycloak deployment, create the `SUPER_ADMIN` group and assign it to an existing SW360 user through
+Keycloak administration; verify that its group synchronization updates the SW360 user record.
+The user must sign in again to refresh the frontend session. After bootstrap, super administrators
+can grant the role through SW360 user administration. Keycloak administrators and operators with
+direct access to the internal Thrift service or database remain trusted and can change roles.
+User administration respects the existing general-information write-access setting, which must
+be enabled to change a primary role there.
+Deploy compatible versions of all services and clients that consume the shared Thrift user enum
+before assigning the new value.
+
+Super administrators can switch `ui.customization.live.updates` in Frontend Configurations. It defaults
+to `true`, which connects browsers to a server-sent event stream for immediate updates. Set it to
+`false` to disable those connections; other users must refresh their browser to see changes. When
+switching back to immediate mode, users in deferred mode must refresh before reconnecting.
+
+Super administrators see their own saved changes immediately. The resource server enforces restrictions
+immediately in both modes, so an action visible on an unrefreshed page may be rejected. Events
+are emitted by the resource server that processes a configuration update; immediate propagation
+therefore assumes a single resource-server instance and updates through its configuration API.
+
+==== Exempting trusted clients from UI customization restrictions
+
+The resource server can exempt selected Keycloak JWT clients from restrictions derived from UI
+customization. Configure these Spring properties on the resource server:
+
+* `sw360.ui-customization.exempt-client-ids`: comma-separated allowed `azp` client IDs; empty by default.
+
+JWTs must be authenticated and contain an allowed `azp` and Keycloak access-token `typ` (`Bearer`).
+The exemption does not currently enforce a particular issuer or audience. Spring Security still
+validates JWT signatures, expiration and trusted issuers. Because multiple issuers can be trusted,
+the same client ID from any trusted issuer can qualify, including on a token not intended for SW360.
+Issuer and dedicated audience checks are retained as commented code for future activation. API tokens,
+Basic authentication, unknown clients, and JWTs with missing or mismatched claims remain subject to
+UI customization restrictions. Never add the React client to the exemption list unless that is
+explicitly intended. Keep the claim issuer-controlled and protect these server settings.
+
+Exemptions do not change role, authority, project-permission, or moderation requirements.
+UI customization restrictions are not rechecked when a moderator approves a request; moderator
+authorization still applies. These properties are independent of the UI customization document.
 
 [[resources-configurations-list]]
 ==== Listing configurations

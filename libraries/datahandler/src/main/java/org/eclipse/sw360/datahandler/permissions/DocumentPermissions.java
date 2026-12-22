@@ -101,7 +101,7 @@ public abstract class DocumentPermissions<T> {
     protected boolean getStandardPermissions(RequestedAction action) {
         ImmutableSet<UserGroup> clearingAdminRoles = ImmutableSet.of(UserGroup.CLEARING_ADMIN,
                 UserGroup.CLEARING_EXPERT);
-        ImmutableSet<UserGroup> adminRoles = ImmutableSet.of(UserGroup.ADMIN, UserGroup.SW360_ADMIN);
+        ImmutableSet<UserGroup> adminRoles = ImmutableSet.of(UserGroup.ADMIN, UserGroup.SW360_ADMIN, UserGroup.SUPER_ADMIN);
         switch (action) {
             case READ:
                 return true;

@@ -50,11 +50,24 @@ public class SW360ConfigsDatabaseHandler {
             log.error(exception.getMessage());
             loadToConfigsInMemForSw360(null);
         }
+
         try {
             loadToConfigsInMemForUi(repository.getByConfigFor(ConfigFor.UI_CONFIGURATION));
         } catch (IllegalStateException exception) {
             log.error(exception.getMessage());
             loadToConfigsInMemForUi(null);
+        }
+    }
+
+    private boolean isValidJsonObject(String value) {
+        if (value == null) {
+            return false;
+        }
+        try {
+            new org.json.JSONObject(value);
+            return true;
+        } catch (JSONException ignored) {
+            return false;
         }
     }
 
@@ -124,6 +137,8 @@ public class SW360ConfigsDatabaseHandler {
                 .put(UI_SOFTWARE_PLATFORMS, getOrDefault(configContainer, UI_SOFTWARE_PLATFORMS, "[\"Adobe AIR\",\"Adobe Flash\",\"Adobe Shockwave\",\"Binary Runtime Environment for Wireless\",\"Cocoa\",\"Cocoa Touch\",\"Java (software platform)|Java platform\",\"Java Platform, Micro Edition\",\"Java Platform, Standard Edition\",\"Java Platform, Enterprise Edition\",\"JavaFX\",\"JavaFX Mobile\",\"Microsoft XNA\",\"Mono (software)|Mono\",\"Mozilla Prism\",\".NET Framework\",\"Silverlight\",\"Open Web Platform\",\"Oracle Database\",\"Qt (framework)|Qt\",\"SAP NetWeaver\",\"Smartface\",\"Vexi\",\"Windows Runtime\"]"))
                 .put(UI_STATE, getOrDefault(configContainer, UI_STATE, "[\"Active\",\"Phase out\",\"Unknown\"]"))
                 .put(UI_ENABLE_LINKED_PROJECTS_DISPLAY, getOrDefault(configContainer, UI_ENABLE_LINKED_PROJECTS_DISPLAY, "false"))
+                .put(UI_CUSTOMIZATION, getOrDefault(configContainer, UI_CUSTOMIZATION, "{\"version\":1,\"elements\":{}}"))
+                .put(UI_CUSTOMIZATION_LIVE_UPDATES, getOrDefault(configContainer, UI_CUSTOMIZATION_LIVE_UPDATES, "true"))
                 .build();
         putInMemory(ConfigFor.UI_CONFIGURATION, configMap);
     }
@@ -217,8 +232,11 @@ public class SW360ConfigsDatabaseHandler {
                  UI_ENABLE_ADS_INFORMATION_DISPLAY,
                  UI_REST_APITOKEN_GENERATOR_ENABLE,
                  UI_REST_API_WRITE_ACCESS_TOKEN_IN_PREFERENCES_ENABLED,
-                 UI_ENABLE_USER_GENERAL_INFORMATION_WRITE_ACCESS
+                 UI_ENABLE_USER_GENERAL_INFORMATION_WRITE_ACCESS,
+                 UI_CUSTOMIZATION_LIVE_UPDATES
                     -> isBooleanValue(configValue);
+            case UI_CUSTOMIZATION
+                    -> isValidJsonObject(configValue);
 
             // Validate string value
             case ATTACHMENT_STORE_FILE_SYSTEM_LOCATION,
@@ -305,6 +323,11 @@ public class SW360ConfigsDatabaseHandler {
     public RequestStatus updateSW360ConfigForContainer(ConfigFor configFor, Map<String, String> updatedConfigs, User user) throws SW360Exception {
         if (!PermissionUtils.isAdmin(user))
             return RequestStatus.ACCESS_DENIED;
+
+        if (updatedConfigs != null && !PermissionUtils.isSuperAdmin(user)
+                && (updatedConfigs.containsKey(UI_CUSTOMIZATION) || updatedConfigs.containsKey(UI_CUSTOMIZATION_LIVE_UPDATES))) {
+            return RequestStatus.ACCESS_DENIED;
+        }
 
         if (updating) {
             return RequestStatus.IN_USE;

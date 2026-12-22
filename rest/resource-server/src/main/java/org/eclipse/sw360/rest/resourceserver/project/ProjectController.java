@@ -11,6 +11,7 @@
  */
 package org.eclipse.sw360.rest.resourceserver.project;
 
+import org.eclipse.sw360.rest.resourceserver.configuration.UiActionAccess;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -173,6 +174,7 @@ import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
         "`createdOn`, `name`, `vendor`, `license`, `type`, `description`, " +
         "`projectResponsible` or `state`].")
 public class ProjectController implements RepresentationModelProcessor<RepositoryLinksResource> {
+    private final UiActionAccess uiActionAccess;
     private static final String CREATED_BY = "createdBy";
     private static final String ATTACHMENT_TYPE = "attachmentType";
     private static final String ATTACHMENTS = "attachments";
@@ -711,6 +713,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "Comment message")
             @RequestParam(value = "comment", required = false) String comment
     ) throws TException {
+        uiActionAccess.requireEnabled("projects.list.delete-action");
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         boolean isWriteAllowed = restControllerHelper
                 .isWriteActionAllowed(projectService.getProjectForUserById(id, sw360User), sw360User);
@@ -782,6 +785,8 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(schema = @Schema(implementation = Project.class))
             @RequestBody Map<String, Object> reqBodyMap
     ) throws URISyntaxException, TException {
+        uiActionAccess.requireEnabled("projects.list.add-project");
+        uiActionAccess.restrictProjectFields(reqBodyMap, null);
         Project project = convertToProject(reqBodyMap);
         if (project.getReleaseIdToUsage() != null) {
 
@@ -829,12 +834,15 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(schema = @Schema(implementation = Project.class))
             @RequestBody Map<String, Object> reqBodyMap
     ) throws TException {
-        if (!reqBodyMap.containsKey("name") && !reqBodyMap.containsKey("version")) {
+        uiActionAccess.requireEnabled("projects.list.duplicate-action");
+        boolean hasNameOrVersion = reqBodyMap.containsKey("name") || reqBodyMap.containsKey("version");
+        User user = restControllerHelper.getSw360UserFromAuthentication();
+        Project sw360Project = projectService.getProjectForUserById(id, user);
+        boolean bothRestricted = uiActionAccess.restrictProjectFields(reqBodyMap, sw360Project);
+        if (!hasNameOrVersion && !bothRestricted) {
             throw new BadRequestClientException(
                     "Field name or version should be present in request body to create duplicate of a project");
         }
-        User user = restControllerHelper.getSw360UserFromAuthentication();
-        Project sw360Project = projectService.getProjectForUserById(id, user);
         Project updateProject = convertToProject(reqBodyMap);
         sw360Project = this.restControllerHelper.updateProject(sw360Project, updateProject, reqBodyMap,
                 mapOfProjectFieldsToRequestBody);
@@ -877,6 +885,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "Comment message.")
             @RequestParam(value = "comment", required = false) String comment
     ) throws URISyntaxException, TException {
+        uiActionAccess.requireProjectFieldEditable("linkedReleases", "dependencyNetwork");
         User user = restControllerHelper.getSw360UserFromAuthentication();
         Project updateProject = projectService.getProjectForUserById(id, user);
         user.setCommentMadeDuringModerationRequest(comment);
@@ -916,6 +925,8 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "Comment message.")
             @RequestParam(value = "comment", required = false) String comment
     ) throws TException {
+        uiActionAccess.requireEnabled("projects.detail.link-projects");
+        uiActionAccess.requireProjectFieldEditable("linkedProjects");
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         Project sourceProj = projectService.getProjectForUserById(id, sw360User);
         Map<String, String> responseMap = new HashMap<>();
@@ -934,6 +945,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
 
             for(String projId : projectIdsInRequestBody){
                 Project proj = projectService.getProjectForUserById(projId, sw360User);
+                Project previousProject = proj.deepCopy();
                 Map<String, ProjectProjectRelationship> linkedProject = Optional.ofNullable(proj.getLinkedProjects())
                         .orElse(new HashMap<>());
 
@@ -949,6 +961,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                     linkedProject.put(id, new ProjectProjectRelationship(ProjectRelationship.CONTAINED)
                             .setEnableSvm(sourceProj.isEnableSvm()));
                     proj.setLinkedProjects(linkedProject);
+                    uiActionAccess.requireProjectLinkChanges(proj, previousProject);
                     String cyclicLinkedProjectPath = projectService.getCyclicLinkedProjectPath(proj, sw360User);
                     if (!CommonUtils.isNullEmptyOrWhitespace(cyclicLinkedProjectPath)) {
                         idsWithCyclicPath.add(cyclicLinkedProjectPath);
@@ -1041,6 +1054,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "Comment message.")
             @RequestParam(value = "comment", required = false) String comment
     ) throws URISyntaxException, TException {
+        uiActionAccess.requireProjectFieldEditable("linkedReleases", "dependencyNetwork");
         final User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         Project project = projectService.getProjectForUserById(id, sw360User);
         if (!restControllerHelper.isWriteActionAllowed(project, sw360User) && comment == null) {
@@ -1076,6 +1090,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "Comment message.", example = "This is new MR.")
             @RequestParam(value = "comment", required = false) String comment
     ) throws TException {
+        uiActionAccess.requireProjectFieldEditable("packageIds");
         if (!packageService.validatePackageIds(packagesInRequestBody)) {
             throw new ResourceNotFoundException("Package ID invalid!");
         }
@@ -1114,6 +1129,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "Comment message.")
             @RequestParam(value = "comment", required = false) String comment
     ) throws TException {
+        uiActionAccess.requireProjectFieldEditable("packageIds");
         if (!packageService.validatePackageIds(packagesInRequestBody)) {
             throw new ResourceNotFoundException("Package ID invalid!");
         }
@@ -1164,6 +1180,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "Comment message.")
             @RequestParam(value = "comment", required = false) String comment
     ) throws TException {
+        uiActionAccess.requireProjectFieldEditable("linkedProjects");
         if (CommonUtils.isNullOrEmptyCollection(subProjectIdsInRequestBody)) {
             throw new BadRequestClientException("Request body should be a non-empty array of sub project ids");
         }
@@ -1187,7 +1204,9 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
         }
 
         if (!unlinkedIds.isEmpty()) {
+            Project previousProject = project.deepCopy();
             project.setLinkedProjects(linkedProjects);
+            uiActionAccess.requireProjectLinkChanges(project, previousProject);
             if (projectService.updateProject(project, sw360User) == RequestStatus.SENT_TO_MODERATOR) {
                 return new ResponseEntity<>(RESPONSE_BODY_FOR_MODERATION_REQUEST, HttpStatus.ACCEPTED);
             }
@@ -1655,11 +1674,14 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "Comment message.")
             @RequestParam(value = "comment", required = false) String comment
     ) throws TException {
+        uiActionAccess.requireProjectFieldEditable("linkedReleases", "dependencyNetwork");
         final User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         final Project sw360Project = projectService.getProjectForUserById(id, sw360User);
         Map<String, ProjectReleaseRelationship> releaseIdToUsage = sw360Project.getReleaseIdToUsage();
+        final Project previousProject = sw360Project.deepCopy();
         ProjectReleaseRelationship updatedProjectReleaseRelationship = projectService
                 .updateProjectReleaseRelationship(releaseIdToUsage, requestBodyProjectReleaseRelationship, releaseId);
+        uiActionAccess.requireProjectLinkChanges(sw360Project, previousProject);
         if (!restControllerHelper.isWriteActionAllowed(sw360Project, sw360User) && comment == null) {
             throw new BadRequestClientException(RESPONSE_BODY_FOR_MODERATION_REQUEST_WITH_COMMIT.toString());
         }
@@ -2041,8 +2063,11 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "Updated values. Add `comment` field in the body for moderation request.", schema = @Schema(implementation = Project.class))
             @RequestBody Map<String, Object> reqBodyMap
     ) throws TException {
+        uiActionAccess.requireEnabled("projects.list.edit-action", "projects.detail.edit-project");
         User user = restControllerHelper.getSw360UserFromAuthentication();
         Project sw360Project = projectService.getProjectForUserById(id, user);
+        Project previousProject = sw360Project.deepCopy();
+        uiActionAccess.restrictProjectFields(reqBodyMap, sw360Project);
 
         String comment = (String) reqBodyMap.get("comment");
         user.setCommentMadeDuringModerationRequest(comment);
@@ -2068,6 +2093,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                 && updateProject.getReleaseIdToUsage() != null) {
             sw360Project.unsetReleaseRelationNetwork();
             projectService.syncReleaseRelationNetworkAndReleaseIdToUsage(sw360Project, user);
+            uiActionAccess.restrictProjectNetworkChanges(sw360Project, previousProject);
         }
         RequestStatus updateProjectStatus = projectService.updateProject(sw360Project, user);
         if (updateProjectStatus == RequestStatus.DUPLICATE_ATTACHMENT) {
@@ -2935,6 +2961,8 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "SBOM file")
             @RequestBody MultipartFile file
     ) throws TException {
+        uiActionAccess.requireEnabled("projects.list.import-sbom",
+                type.equalsIgnoreCase("SPDX") ? "projects.list.import-spdx" : "projects.list.import-cyclonedx");
         final User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         Attachment attachment = null;
         final RequestSummary requestSummary;
@@ -3023,6 +3051,8 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(description = "Don't overwrite existing project releases and packages while re-importing SBOM")
             @RequestParam(value = "doNotReplacePackageAndRelease", required = false) boolean doNotReplacePackageAndRelease
     ) throws TException {
+        uiActionAccess.requireEnabled("projects.detail.import-sbom",
+                doNotReplacePackageAndRelease ? "projects.detail.import-add" : "projects.detail.import-replace");
         final User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         Attachment attachment = null;
         final RequestSummary requestSummary;
@@ -3116,6 +3146,8 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                     schema = @Schema(implementation = Project.class))
             @RequestBody Map<String, Object> reqBodyMap
     ) throws TException {
+        uiActionAccess.requireEnabled("projects.list.add-project");
+        uiActionAccess.restrictProjectFields(reqBodyMap, null);
         if (!SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
             throw new SW360Exception(SW360Constants.PLEASE_ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP);
         }
@@ -3163,12 +3195,14 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                     schema = @Schema(implementation = Project.class))
             @RequestBody Map<String, Object> reqBodyMap
     ) throws TException {
+        uiActionAccess.requireEnabled("projects.list.edit-action", "projects.detail.edit-project");
         if (!SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
             throw new SW360Exception(SW360Constants.PLEASE_ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP);
         }
 
         User user = restControllerHelper.getSw360UserFromAuthentication();
         Project sw360Project = projectService.getProjectForUserById(id, user);
+        uiActionAccess.restrictProjectFields(reqBodyMap, sw360Project);
         Project updateProject = convertToProject(reqBodyMap);
         updateProject.unsetReleaseIdToUsage();
         sw360Project.unsetReleaseIdToUsage();
@@ -3287,6 +3321,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             throws URISyntaxException, TException {
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         Project project = projectService.getProjectForUserById(id, sw360User);
+        Project previousProject = project.deepCopy();
         Map<String, ProjectReleaseRelationship> releaseIdToUsage = new HashMap<>();
         if (patch && project.getReleaseIdToUsage() != null) {
             releaseIdToUsage = project.getReleaseIdToUsage();
@@ -3329,6 +3364,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                     "Request body should be List of valid release id or map of release id to usage");
         }
         project.setReleaseIdToUsage(releaseIdToUsage);
+        uiActionAccess.requireProjectLinkChanges(project, previousProject);
         return projectService.updateProject(project, sw360User);
     }
 
@@ -3339,6 +3375,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             sw360User.setCommentMadeDuringModerationRequest(comment);
         }
         Project project = projectService.getProjectForUserById(id, sw360User);
+        Project previousProject = project.deepCopy();
         Set<String> packageIds = new HashSet<>();
         if (project.getPackageIds() != null && !CommonUtils.isNullOrEmptyCollection(project.getPackageIds().keySet())) {
             packageIds = new HashSet<>(project.getPackageIds().keySet());
@@ -3366,6 +3403,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                     return rel;
                 }))
         );
+        uiActionAccess.requireProjectLinkChanges(project, previousProject);
         return projectService.updateProject(project, sw360User);
     }
 
@@ -4127,6 +4165,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             )
             @RequestBody List<String> obligationIds
     ) throws TException {
+        uiActionAccess.requireEnabled("projects.obligations.actions.add-from-license-database");
         final User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         final Project sw360Project = projectService.getProjectForUserById(id, sw360User);
         Map<String, AttachmentUsage> licenseInfoAttachmentUsage = projectService.getLicenseInfoAttachmentUsage(id);
@@ -4916,6 +4955,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @RequestBody Map<String, Object> reqBodyMap,
             HttpServletRequest request
     ) throws TException {
+        uiActionAccess.requireEnabled("projects.list.clearing-request-action");
         User user = restControllerHelper.getSw360UserFromAuthentication();
         Project sw360Project = projectService.getProjectForUserById(id, user);
         ClearingRequest clearingRequest = convertToClearingRequest(reqBodyMap);
@@ -5058,16 +5098,19 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             @Parameter(schema = @Schema(implementation = Project.class))
             @RequestBody Map<String, Object> reqBodyMap
     ) throws TException {
+        uiActionAccess.requireEnabled("projects.list.duplicate-action");
         if (!SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
             throw new SW360Exception(SW360Constants.PLEASE_ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP);
         }
 
-        if (!reqBodyMap.containsKey("name") && !reqBodyMap.containsKey("version")) {
+        boolean hasNameOrVersion = reqBodyMap.containsKey("name") || reqBodyMap.containsKey("version");
+        User sw360User = restControllerHelper.getSw360UserFromAuthentication();
+        Project duplicatedProject = projectService.getProjectForUserById(id, sw360User);
+        boolean bothRestricted = uiActionAccess.restrictProjectFields(reqBodyMap, duplicatedProject);
+        if (!hasNameOrVersion && !bothRestricted) {
             throw new BadRequestClientException(
                     "Field name or version should be present in request body to create duplicate of a project");
         }
-        User sw360User = restControllerHelper.getSw360UserFromAuthentication();
-        Project duplicatedProject = projectService.getProjectForUserById(id, sw360User);
         Project projectFromRequest = convertToProject(reqBodyMap);
         duplicatedProject.unsetReleaseIdToUsage();
         projectFromRequest.unsetReleaseIdToUsage();

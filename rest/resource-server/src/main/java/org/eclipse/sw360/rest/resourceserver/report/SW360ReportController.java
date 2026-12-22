@@ -5,6 +5,7 @@ SPDX-License-Identifier: EPL-2.0
 
 package org.eclipse.sw360.rest.resourceserver.report;
 
+import org.eclipse.sw360.rest.resourceserver.configuration.UiActionAccess;
 import static com.google.common.base.Strings.isNullOrEmpty;
 import static org.eclipse.sw360.datahandler.common.SW360ConfigKeys.MAIL_REQUEST_FOR_REPORT;
 import static org.eclipse.sw360.datahandler.common.SW360Constants.CONTENT_TYPE_OPENXML_SPREADSHEET;
@@ -69,6 +70,7 @@ import org.springframework.web.bind.annotation.RestController;
 @SecurityRequirement(name = "tokenAuth")
 @SecurityRequirement(name = "basic")
 public class SW360ReportController implements RepresentationModelProcessor<RepositoryLinksResource> {
+    private final UiActionAccess uiActionAccess;
     public static final String REPORTS_URL = "/reports";
     public static final String CONTENT_DISPOSITION = "Content-Disposition";
     private static final Logger log = LogManager.getLogger(SW360ReportController.class);
@@ -168,6 +170,12 @@ public class SW360ReportController implements RepresentationModelProcessor<Repos
             @RequestParam(value = "luceneSearch", required = false, defaultValue = "false") boolean luceneSearch,
             HttpServletResponse response
     ) throws TException {
+        if (SW360Constants.PROJECTS.equalsIgnoreCase(module) && (projectId == null || projectId.isBlank())) {
+            uiActionAccess.requireEnabled("projects.list.export-spreadsheet", "projects.list.export-projects-only",
+                    "projects.list.export-projects-with-releases");
+        } else if (SW360Constants.SBOM.equalsIgnoreCase(module)) {
+            uiActionAccess.requireEnabled("projects.detail.export-sbom", "projects.detail.export-cyclonedx");
+        }
         final User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         restControllerHelper.throwIfSecurityUser(sw360User);
         if (GENERATOR_MODULES.contains(module) && (isNullOrEmpty(generatorClassName) || isNullOrEmpty(variant))) {
