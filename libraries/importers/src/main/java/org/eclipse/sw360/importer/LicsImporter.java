@@ -77,8 +77,13 @@ public class LicsImporter {
             Map<Integer, ConvertRecord.PropertyWithValue> customPropertiesMap =
                     getCustomPropertiesWithValuesByIdAndWriteMissingToDatabase(licenseClient, inputMap.get(CUSTOM_PROPERTIES_FILE), user);
 
+            InputStream obligPropertiesStream = inputMap.get(TODO_CUSTOM_PROPERTIES_FILE);
+            if (obligPropertiesStream == null) {
+                return obligMap;
+            }
+
             log.debug("Parsing oblig custom properties relation ...");
-            List<CSVRecord> obligPropertiesRecord = readAsCSVRecords(inputMap.get(TODO_CUSTOM_PROPERTIES_FILE));
+            List<CSVRecord> obligPropertiesRecord = readAsCSVRecords(obligPropertiesStream);
             Map<Integer, Set<Integer>> obligPropertiesMap = ConvertRecord.convertRelationalTableWithIntegerKeys(obligPropertiesRecord);
 
             return updateTodoMapWithCustomPropertiesAndWriteToDatabase(licenseClient, obligMap, customPropertiesMap, obligPropertiesMap, user);
