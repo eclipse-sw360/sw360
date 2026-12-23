@@ -1,6 +1,7 @@
 /*
  * Copyright Siemens AG, 2017-2018. Part of the SW360 Portal Project.
  * Copyright Bosch Software Innovations GmbH, 2018.
+ * Copyright Soham Jadhav, 2026.
  *
  * This program and the accompanying materials are made
  * available under the terms of the Eclipse Public License 2.0
@@ -76,6 +77,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -828,6 +830,59 @@ public class ComponentTest extends TestIntegrationBase {
         assertTrue(page.has("totalElements"));
         assertTrue(page.has("totalPages"));
         assertTrue(page.has("number"));
+    }
+
+    @Test
+    void shouldPreserveServiceOrderWithoutSort() throws Exception {
+        assertMyComponentOrder("", "Bravo", "Alpha", "Charlie");
+    }
+
+    @Test
+    void shouldPreserveServiceOrderWhenSortedByScore() throws Exception {
+        assertMyComponentOrder("?sort=score,desc", "Bravo", "Alpha", "Charlie");
+    }
+
+    @Test
+    void shouldSortMyComponentsWithoutPaginationAscending() throws Exception {
+        assertMyComponentOrder("?sort=name,asc", "Alpha", "Bravo", "Charlie");
+    }
+
+    @Test
+    void shouldSortMyComponentsWithoutPaginationDescending() throws Exception {
+        assertMyComponentOrder("?sort=name,desc", "Charlie", "Bravo", "Alpha");
+    }
+
+    @Test
+    void shouldSortMyComponentsWithPaginationAscending() throws Exception {
+        assertMyComponentOrder("?sort=name,asc&page=0&page_entries=2", "Alpha", "Bravo");
+    }
+
+    @Test
+    void shouldSortMyComponentsWithPaginationDescending() throws Exception {
+        assertMyComponentOrder("?sort=name,desc&page=0&page_entries=2", "Charlie", "Bravo");
+    }
+
+    private void assertMyComponentOrder(String query, String... expected) throws Exception {
+        List<Component> items = new ArrayList<>(List.of(
+                component.deepCopy().setId("b").setName("Bravo"),
+                component.deepCopy().setId("a").setName("Alpha"),
+                component.deepCopy().setId("c").setName("Charlie")));
+        Mockito.doReturn(items).when(componentServiceMock).getMyComponentsForUser(any());
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/components/mycomponents" + query, HttpMethod.GET,
+                new HttpEntity<>(null, getHeaders(port)), String.class);
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode root = new ObjectMapper().readTree(response.getBody());
+        if (query.contains("page=")) {
+            assertThat(root.path("page").path("totalElements").asInt()).isEqualTo(3);
+        } else {
+            assertThat(root.has("page")).isFalse();
+            assertThat(items).extracting(Component::getName).containsExactly("Bravo", "Alpha", "Charlie");
+        }
+        List<String> names = new ArrayList<>();
+        root.path("_embedded").path("sw360:components").forEach(item -> names.add(item.path("name").asText()));
+        assertThat(names).as("Component order for %s", query).containsExactly(expected);
     }
 
     @Test
