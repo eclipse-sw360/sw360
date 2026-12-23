@@ -15,7 +15,7 @@ import org.eclipse.sw360.datahandler.common.SW360Utils;
 /**
  * @author johannes.najjar@tngtech.com
  */
-public abstract class ComponentAwareCSVRecord implements CustomizedCSVRecord {
+public abstract class ComponentAwareCSVRecord {
     protected final String componentName;
     protected final String releaseName;
     protected final String releaseVersion;
