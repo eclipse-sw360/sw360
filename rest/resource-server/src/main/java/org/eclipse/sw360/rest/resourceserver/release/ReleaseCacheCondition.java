@@ -49,9 +49,9 @@ public class ReleaseCacheCondition {
                 && CommonUtils.isNullEmptyOrWhitespace(request.getParameter("page"))
                 && CommonUtils.isNullEmptyOrWhitespace(request.getParameter("page_entries"))
                 && CommonUtils.isNullEmptyOrWhitespace(request.getParameter("sort"))
-                && !"true".equalsIgnoreCase(request.getParameter("luceneSearch"))
-                && !"true".equalsIgnoreCase(request.getParameter("isNewClearingWithSourceAvailable"))
-                && !"true".equalsIgnoreCase(request.getParameter("recentReleasesWithoutClearing"));
+                && isBooleanFilterDisabled(request, "luceneSearch")
+                && isBooleanFilterDisabled(request, "isNewClearingWithSourceAvailable")
+                && isBooleanFilterDisabled(request, "recentReleasesWithoutClearing");
     }
 
     /**
@@ -105,5 +105,14 @@ public class ReleaseCacheCondition {
                         && hasNoFilters(request);
             }
         };
+    }
+
+    /**
+     * {@code true} only when the boolean filter parameter is absent or explicitly {@code false}.
+     * Other values Spring binds to {@code true} ({@code 1}, {@code yes}, {@code on}) bypass the cache.
+     */
+    private static boolean isBooleanFilterDisabled(HttpServletRequest httpServletRequest, String param){
+        String val = httpServletRequest.getParameter(param);
+        return val == null || "false".equalsIgnoreCase(val);
     }
 }
