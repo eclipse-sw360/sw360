@@ -143,6 +143,9 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
     private SW360PackageService packageService;
 
     @NonNull
+    private final Sw360ReleasePackageFilterService packageFilterService;
+
+    @NonNull
     private final Sw360VulnerabilityService vulnerabilityService;
 
     @NonNull
@@ -1433,8 +1436,8 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         List<Package> linkedPackages =
             releaseService.getLinkedPackagesForRelease(id, sw360User);
 
-        List<Package> filteredPackages =
-            filterPackages(linkedPackages, vendor, packageName, packageManager, licenseIds);
+        List<Package> filteredPackages = packageFilterService.filterPackages(
+                linkedPackages, vendor, packageName, packageManager, licenseIds);
 
         @SuppressWarnings("unchecked")
         PaginationResult<Package> paginationResult =
@@ -1457,36 +1460,6 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         }
 
         return new ResponseEntity<>(resources, HttpStatus.OK);
-    }
-
-    private List<Package> filterPackages(
-            List<Package> packages,
-            String vendor,
-            String packageName,
-            String packageManager,
-            String licenseIds) {
-
-        return packages.stream()
-                .filter(pkg -> vendor == null || vendor.isEmpty() ||
-                    (pkg.getVendor() != null && pkg.getVendor().getShortname() != null &&
-                     pkg.getVendor().getShortname().toLowerCase().contains(vendor.toLowerCase())))
-                .filter(pkg -> packageName == null || packageName.isEmpty() ||
-                    (pkg.getName() != null && pkg.getName().toLowerCase().contains(packageName.toLowerCase())))
-                .filter(pkg -> packageManager == null || packageManager.isEmpty() ||
-                    (pkg.getPackageManager() != null && pkg.getPackageManager().toString().equals(packageManager)))
-                .filter(pkg -> {
-                    if (licenseIds == null || licenseIds.isEmpty()) {
-                        return true;
-                    }
-                    if (pkg.getLicenseIds() == null) {
-                        return false;
-                    }
-                    Set<String> filterLicenseIds = Arrays.stream(licenseIds.split(","))
-                            .map(String::trim)
-                            .collect(Collectors.toSet());
-                    return !Collections.disjoint(pkg.getLicenseIds(), filterLicenseIds);
-                })
-                .collect(Collectors.toList());
     }
 
     @Operation(

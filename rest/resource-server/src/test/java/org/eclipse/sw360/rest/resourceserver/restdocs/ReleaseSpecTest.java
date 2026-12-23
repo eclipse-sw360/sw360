@@ -80,6 +80,7 @@ import static org.springframework.restdocs.payload.PayloadDocumentation.*;
 import static org.springframework.restdocs.request.RequestDocumentation.parameterWithName;
 import static org.springframework.restdocs.request.RequestDocumentation.queryParameters;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 public class ReleaseSpecTest extends TestRestDocsSpecBase {
@@ -1455,6 +1456,26 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isCreated());
         }
+    }
+
+    @Test
+    void shouldReturnOnlyMatchingLinkedPackages_whenFilteringBeforePagination() throws Exception {
+        Package other = new Package().setId("1").setName("alpha").setVersion("1.0").setPackageManager(PackageManager.NPM);
+        Package match = new Package().setId("2").setName("spring-core").setVersion("6.0")
+                .setVendor(new Vendor().setShortname("Spring"))
+                .setPackageManager(PackageManager.MAVEN).setLicenseIds(Set.of("Apache-2.0"));
+        release.setPackageIds(Set.of(other.getId(), match.getId()));
+        given(releaseServiceMock.getLinkedPackagesForRelease(eq(release.getId()), any()))
+                .willReturn(List.of(other, match));
+
+        mockMvc.perform(get("/api/releases/{id}/linkedPackages", release.getId())
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .param("vendor", "spring").param("name", "core").param("packageManager", "MAVEN")
+                        .param("licenseIds", "MIT, Apache-2.0").param("page", "0").param("size", "1")
+                        .accept(MediaTypes.HAL_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page.totalElements").value(1))
+                .andExpect(jsonPath("$._embedded['sw360:packages'][0].name").value("spring-core"));
     }
 
     @Test
