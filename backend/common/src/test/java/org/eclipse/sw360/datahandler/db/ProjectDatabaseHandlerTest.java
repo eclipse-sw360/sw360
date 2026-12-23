@@ -672,6 +672,18 @@ public class ProjectDatabaseHandlerTest {
         Assert.assertTrue(containsInAnyOrder("r1", "r3").matches(user3Ids));
     }
 
+    @Test
+    public void testUpdateProjectWithBlankReleaseIdFails() throws Exception {
+        Project project2 = handler.getProjectById("P2", user1);
+        Map<String, ProjectReleaseRelationship> updatedReleases = new HashMap<>(project2.getReleaseIdToUsage());
+        updatedReleases.put("  ", new ProjectReleaseRelationship(ReleaseRelationship.CONTAINED, MainlineState.MAINLINE));
+        project2.setReleaseIdToUsage(updatedReleases);
+
+        RequestStatus status = handler.updateProject(project2, user1);
+
+        Assert.assertEquals(RequestStatus.INVALID_INPUT, status);
+    }
+
     @org.junit.jupiter.api.Test
     public void testReopenAffectedObligationsWhenNewReleaseAddedToProject() throws Exception {
         checkObligationReset("addition");

@@ -41,11 +41,9 @@ import org.eclipse.sw360.datahandler.thrift.changelogs.ChangeLogs;
 import org.eclipse.sw360.datahandler.thrift.changelogs.Operation;
 import org.eclipse.sw360.datahandler.thrift.components.*;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfoParsingResult;
-import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfoRequestStatus;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseInfoService;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.LicenseNameWithText;
 import org.eclipse.sw360.datahandler.thrift.licenseinfo.ObligationParsingResult;
-import org.eclipse.sw360.datahandler.thrift.licenseinfo.ObligationInfoRequestStatus;
 import org.eclipse.sw360.datahandler.thrift.licenses.ObligationLevel;
 import org.eclipse.sw360.datahandler.thrift.moderation.ModerationRequest;
 import org.eclipse.sw360.datahandler.thrift.packages.Package;
@@ -724,10 +722,11 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
         boolean isValidDependentIds = true;
         if (project.isSetReleaseIdToUsage()) {
             Set<String> releaseIds = project.getReleaseIdToUsage().keySet();
-            isValidDependentIds = DatabaseHandlerUtil.isAllIdInSetExists(releaseIds, releaseRepository);
+            boolean hasBlankReleaseId = releaseIds.stream().anyMatch(CommonUtils::isNullEmptyOrWhitespace);
+            isValidDependentIds = !hasBlankReleaseId && DatabaseHandlerUtil.isAllIdInSetExists(releaseIds, releaseRepository);
         }
 
-        if (SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
+        if (isValidDependentIds && SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
             if (project.isSetReleaseRelationNetwork()) {
                 Set<String> releaseIds = SW360Utils.getReleaseIdsLinkedWithProject(project);
                 isValidDependentIds = DatabaseHandlerUtil.isAllIdInSetExists(releaseIds, releaseRepository);
