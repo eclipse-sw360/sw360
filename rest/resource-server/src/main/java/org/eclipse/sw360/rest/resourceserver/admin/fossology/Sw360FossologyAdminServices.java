@@ -16,11 +16,12 @@ import java.util.Map;
 import java.util.Set;
 
 import org.apache.thrift.TException;
-import org.eclipse.sw360.datahandler.thrift.ThriftClients;
-import org.apache.thrift.transport.TTransportException;
+import org.eclipse.sw360.datahandler.common.CommonUtils;
 import org.eclipse.sw360.datahandler.permissions.PermissionUtils;
 import org.eclipse.sw360.datahandler.thrift.ConfigContainer;
 import org.eclipse.sw360.datahandler.thrift.RequestStatus;
+import org.eclipse.sw360.datahandler.thrift.SW360Exception;
+import org.eclipse.sw360.datahandler.thrift.ThriftClients;
 import org.eclipse.sw360.datahandler.thrift.fossology.FossologyService;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
@@ -28,71 +29,61 @@ import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Service
 @Slf4j
-@RequiredArgsConstructor
 public class Sw360FossologyAdminServices {
-
-    private static FossologyService.Iface fossologyClient;
-    public static Sw360FossologyAdminServices instance;
-
-    String key;
 
     public void saveConfig(
             User sw360User, String url, String folderId, String token,
             String downloadTimeout, String downloadTimeoutUnit
     ) throws TException {
+        if (!PermissionUtils.isUserAtLeast(UserGroup.ADMIN, sw360User)) {
+            throw new AccessDeniedException("Unable to save the details. User is not admin");
+        }
+
+        if (CommonUtils.isNullEmptyOrWhitespace(url)
+                || CommonUtils.isNullEmptyOrWhitespace(folderId)
+                || CommonUtils.isNullEmptyOrWhitespace(token)) {
+            throw new BadRequestClientException(
+                    "Missing required FOSSology configuration parameters: url, folderId, and token are required.");
+        }
+
+        Map<String, Set<String>> configKeyToValues = new HashMap<>();
+        setConfigValues(configKeyToValues, "url", url);
+        setConfigValues(configKeyToValues, "folderId", folderId);
+        setConfigValues(configKeyToValues, "token", token);
+        if (!CommonUtils.isNullEmptyOrWhitespace(downloadTimeout)) {
+            setConfigValues(configKeyToValues, "fossology.downloadTimeout", downloadTimeout);
+            if (CommonUtils.isNullEmptyOrWhitespace(downloadTimeoutUnit)) {
+                throw new BadRequestClientException("downloadTimeoutUnit required if downloadTimeout is set.");
+            }
+            setConfigValues(configKeyToValues, "fossology.downloadTimeoutUnit", downloadTimeoutUnit);
+        }
+
         FossologyService.Iface client = getThriftFossologyClient();
         ConfigContainer fossologyConfig = client.getFossologyConfig();
+        if (fossologyConfig == null) {
+            throw new BadRequestClientException("fossologyConfig value is null.");
+        }
 
-        if (PermissionUtils.isUserAtLeast(UserGroup.ADMIN, sw360User)) {
-            Map<String, Set<String>> configKeyToValues = new HashMap<>();
-            setConfigValues(configKeyToValues, "url", url);
-            setConfigValues(configKeyToValues, "folderId", folderId);
-            setConfigValues(configKeyToValues, "token", token);
-            if (downloadTimeout != null && !downloadTimeout.isEmpty()) {
-                setConfigValues(configKeyToValues, "fossology.downloadTimeout", downloadTimeout);
-                if (downloadTimeoutUnit == null || downloadTimeoutUnit.isEmpty()) {
-                    throw new BadRequestClientException("downloadTimeoutUnit required if downloadTimeout is set.");
-                }
-                setConfigValues(configKeyToValues, "fossology.downloadTimeoutUnit", downloadTimeoutUnit);
-            }
-            fossologyConfig.setConfigKeyToValues(configKeyToValues);
-            if (client != null && fossologyConfig != null) {
-                client.setFossologyConfig(fossologyConfig);
-            } else {
-                throw new BadRequestClientException("fossologyConfig value is null.");
-            }
-            setKeyValuePair(configKeyToValues, key, url, folderId, token);
-            fossologyConfig.setConfigKeyToValues(configKeyToValues);
-        } else {
-            throw new BadRequestClientException("Unable to save the details. User is not admin");
+        fossologyConfig.setConfigKeyToValues(configKeyToValues);
+        RequestStatus status = client.setFossologyConfig(fossologyConfig);
+        if (status == RequestStatus.FAILURE) {
+            throw new SW360Exception("Failed to save FOSSology configuration.");
         }
     }
 
-    public FossologyService.Iface getThriftFossologyClient() throws TTransportException {
-        if (fossologyClient == null) {
-            fossologyClient = ThriftClients.makeFossologyClient();
-        }
-
-        return fossologyClient;
+    public FossologyService.Iface getThriftFossologyClient() throws TException {
+        return ThriftClients.makeFossologyClient();
     }
 
     private static void setConfigValues(Map<String, Set<String>> configKeyToValues, String key, String value) {
-        configKeyToValues.putIfAbsent(key, new HashSet<>());
-        Set<String> values = configKeyToValues.get(key);
-        values.add(value);
+        configKeyToValues.computeIfAbsent(key, k -> new HashSet<>()).add(value);
     }
 
-    private void setKeyValuePair(Map<String, Set<String>> map, String key, String url, String folderId,
-            String token) {
-        map.computeIfAbsent(key, k -> new HashSet<>()).addAll(Set.of(url, folderId, token));
-    }
-
-    public void serverConnection(User sw360User) {
+    public void serverConnection(User sw360User) throws SW360Exception {
         if (PermissionUtils.isUserAtLeast(UserGroup.ADMIN, sw360User)) {
             serveCheckConnection();
         } else {
@@ -100,17 +91,17 @@ public class Sw360FossologyAdminServices {
         }
     }
 
-    private void serveCheckConnection() {
+    private void serveCheckConnection() throws SW360Exception {
         RequestStatus checkConnection;
         try {
             FossologyService.Iface sw360FossologyClient = getThriftFossologyClient();
             checkConnection = sw360FossologyClient.checkConnection();
         } catch (TException exp) {
-            throw new RuntimeException("Connection to Fossology server Failed.");
+            throw new SW360Exception("Connection to Fossology server Failed.");
         }
 
         if (checkConnection == RequestStatus.FAILURE) {
-            throw new RuntimeException("Connection to Fossology server Failed.");
+            throw new SW360Exception("Connection to Fossology server Failed.");
         }
     }
 
@@ -120,23 +111,28 @@ public class Sw360FossologyAdminServices {
         }
         FossologyService.Iface client = getThriftFossologyClient();
         ConfigContainer fossologyConfig = client.getFossologyConfig();
-        Map<String, Set<String>> configKeyToValues = fossologyConfig.getConfigKeyToValues();
         Map<String, Object> filteredMap = new HashMap<>();
 
-        // Add url and id if present
-        if (configKeyToValues.containsKey("url")) {
-            filteredMap.put("url", configKeyToValues.get("url").iterator().next());
+        if (fossologyConfig == null || fossologyConfig.getConfigKeyToValues() == null) {
+            filteredMap.put("isTokenSet", false);
+            return filteredMap;
+        }
+        Map<String, Set<String>> configKeyToValues = fossologyConfig.getConfigKeyToValues();
+
+        Set<String> urlValues = configKeyToValues.get("url");
+        if (CommonUtils.isNotEmpty(urlValues)) {
+            filteredMap.put("url", urlValues.iterator().next());
         }
 
-        if (configKeyToValues.containsKey("folderId")) {
-            filteredMap.put("folderId", configKeyToValues.get("folderId").iterator().next());
+        Set<String> folderIdValues = configKeyToValues.get("folderId");
+        if (CommonUtils.isNotEmpty(folderIdValues)) {
+            filteredMap.put("folderId", folderIdValues.iterator().next());
         }
 
         // Handle token presence without exposing value
         Set<String> tokenValues = configKeyToValues.get("token");
-        boolean isTokenSet = tokenValues != null && !tokenValues.isEmpty() &&
-                tokenValues.iterator().next() != null &&
-                !tokenValues.iterator().next().isBlank();
+        boolean isTokenSet = CommonUtils.isNotEmpty(tokenValues)
+                && !CommonUtils.isNullEmptyOrWhitespace(tokenValues.iterator().next());
 
         filteredMap.put("isTokenSet", isTokenSet);
         return filteredMap;
