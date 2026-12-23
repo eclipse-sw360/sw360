@@ -285,7 +285,7 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
             }
             if (!componentIdMap.containsKey(componentId)) {
                 log.error("ComponentId '{}' not found for Release '{}'", componentId, release.getId());
-            	throw new BadRequestClientException("No Component found with Id - " + componentId);
+                throw new BadRequestClientException("No Component found with Id - " + componentId);
             }
             Component component = componentIdMap.get(componentId);
             release.setComponentType(component.getComponentType());
@@ -1022,10 +1022,8 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
         }
 
         final ExternalToolProcess fossologyProcessFinal = fossologyProcess;
-        final Function<String, ReentrantLock> locks = relId -> {
-            mapOfLocks.putIfAbsent(relId, new ReentrantLock());
-            return mapOfLocks.get(relId);
-        };
+        // Use computeIfAbsent for thread-safe lock creation/retrieval
+        final Function<String, ReentrantLock> locks = relId -> mapOfLocks.computeIfAbsent(relId, k -> new ReentrantLock());
 
         Runnable asyncRunnable = () -> wrapTException(() -> {
             ReentrantLock lockObj = locks.apply(releaseId);
@@ -1046,7 +1044,8 @@ public class Sw360ReleaseService implements AwareOfRestServices<Release> {
                     service.shutdownNow();
                 if (lockObj.isHeldByCurrentThread()) {
                     lockObj.unlock();
-                    mapOfLocks.remove(releaseId);
+                    // Safe removal: only remove if the lock is still the same instance
+                    mapOfLocks.remove(releaseId, lockObj);
                 }
             }
         });
