@@ -147,7 +147,7 @@
     <spotless.version>3.10.4</spotless.version>
     <spring-boot.version>4.1.2</spring-boot.version>
     <spring-restdocs.version>4.0.1</spring-restdocs.version>
-    <spring-security-oauth2-authorization-server.version>7.1.0</spring-security-oauth2-authorization-server.version>
+    <spring-security-oauth2-authorization-server.version>7.1.1</spring-security-oauth2-authorization-server.version>
     <spring-security.version>7.1.2</spring-security.version>
     <springdoc-openapi-stater-common.version>3.2.1</springdoc-openapi-stater-common.version>
     <springframework.version>7.0.10</springframework.version>
