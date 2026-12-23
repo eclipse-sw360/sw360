@@ -1,5 +1,6 @@
 /*
  * Copyright Siemens AG, 2017-2018. Part of the SW360 Portal Project.
+ * Copyright Soham Jadhav, 2026.
  *
  * This program and the accompanying materials are made
  * available under the terms of the Eclipse Public License 2.0
@@ -248,14 +249,20 @@ public class RestControllerHelper<T> {
     }
 
     public PaginationResult<T> createPaginationResult(HttpServletRequest request, Pageable pageable, List<T> resources, String resourceType) throws ResourceClassNotFoundException, PaginationParameterException {
-        PaginationResult<T> paginationResult;
         if (requestContainsPaging(request)) {
             PaginationOptions<T> paginationOptions = paginationOptionsFromPageable(pageable, resourceType);
-            paginationResult = resourceListController.applyPagingToList(resources, paginationOptions);
-        } else {
-            paginationResult = new PaginationResult<>(resources);
+            return resourceListController.applyPagingToList(resources, paginationOptions);
         }
-        return paginationResult;
+
+        if (pageable != null && pageable.getSort().isSorted()) {
+            Comparator<T> comparator = comparatorFromPageable(pageable, resourceType);
+            if (comparator != null) {
+                List<T> sorted = new ArrayList<>(resources);
+                sorted.sort(comparator);
+                return new PaginationResult<>(sorted);
+            }
+        }
+        return new PaginationResult<>(resources);
     }
 
     public PaginationResult<T> paginationResultFromPaginatedList(
