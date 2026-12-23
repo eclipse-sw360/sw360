@@ -44,6 +44,9 @@ public class NaturalVersionComparatorTest {
     @Test
     public void testVersionWithSuffixComesAfterBase() {
         assertTrue("1.1 should be < 1.1 SR1", comparator.compare("1.1", "1.1 SR1") < 0);
+        assertTrue("1.1 SR1 should be > 1.1", comparator.compare("1.1 SR1", "1.1") > 0);
+        assertTrue("1.0 should be < 1.0-beta", comparator.compare("1.0", "1.0-beta") < 0);
+        assertTrue("1.0-beta should be > 1.0", comparator.compare("1.0-beta", "1.0") > 0);
         assertTrue("1.1 SR1 should be < 2.0", comparator.compare("1.1 SR1", "2.0") < 0);
     }
 

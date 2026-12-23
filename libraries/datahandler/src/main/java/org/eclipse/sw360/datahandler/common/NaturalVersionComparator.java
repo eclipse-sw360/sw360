@@ -31,7 +31,10 @@ public final class NaturalVersionComparator implements Comparator<String> {
         Matcher m1 = SEGMENT_PATTERN.matcher(v1);
         Matcher m2 = SEGMENT_PATTERN.matcher(v2);
 
-        while (m1.find() && m2.find()) {
+        while (m1.find()) {
+            if (!m2.find()) {
+                return 1;
+            }
             String seg1 = m1.group();
             String seg2 = m2.group();
 
@@ -47,13 +50,7 @@ public final class NaturalVersionComparator implements Comparator<String> {
             }
         }
 
-        if (m1.find()) {
-            return 1;
-        }
-        if (m2.find()) {
-            return -1;
-        }
-        return 0;
+        return m2.find() ? -1 : 0;
     }
 
     private static int compareLong(String n1, String n2) {
