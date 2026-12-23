@@ -39,12 +39,18 @@ import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.eclipse.sw360.datahandler.thrift.vendors.Vendor;
 import org.eclipse.sw360.rest.resourceserver.TestHelper;
 import org.eclipse.sw360.rest.resourceserver.attachment.AttachmentInfo;
+import org.eclipse.sw360.rest.resourceserver.cache.CacheReadFilter;
+import org.eclipse.sw360.rest.resourceserver.cache.CacheStatistics;
+import org.eclipse.sw360.rest.resourceserver.cache.CachedEndpoint;
+import org.eclipse.sw360.rest.resourceserver.cache.ResponseCache;
 import org.eclipse.sw360.rest.resourceserver.core.MultiStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.hateoas.CollectionModel;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.http.HttpEntity;
@@ -53,22 +59,23 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.core.io.ByteArrayResource;
+import org.springframework.web.context.WebApplicationContext;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
-import java.util.List;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Set;
-import java.util.Map;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.Arrays;
-import java.util.UUID;
+import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -80,18 +87,22 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.notNullValue;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.*;
+import static org.springframework.restdocs.mockmvc.RestDocumentationRequestBuilders.get;
 
 public class ReleaseTest extends TestIntegrationBase {
+
+    @Autowired
+    private WebApplicationContext webApplicationContext;
+
+    @Autowired
+    private FilterRegistrationBean<CacheReadFilter> cacheReadFilterRegistration;
 
     @Value("${local.server.port}")
     @SuppressWarnings("unused")
@@ -985,5 +996,141 @@ public class ReleaseTest extends TestIntegrationBase {
                         new HttpEntity<>(null, headers),
                         String.class);
         assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    public void should_bypass_empty_release_cache_for_truthy_boolean_filters() throws Exception {
+        mockFilteredReleaseQueries();
+        InMemoryResponseCache withoutDetailsCache = enableReleaseCache();
+
+        for (String query : List.of(
+                "luceneSearch=1",
+                "isNewClearingWithSourceAvailable=yes",
+                "recentReleasesWithoutClearing=on")) {
+            MockHttpServletResponse filteredResponse = getReleasesPage(query);
+            assertEquals(HttpStatus.OK.value(), filteredResponse.getStatus());
+            assertTrue(isFilteredResponse(filteredResponse.getContentAsString()), "Expected filtered response for " + query);
+        }
+        verify(withoutDetailsCache, after(500).never()).putBytes(any());
+
+        MockHttpServletResponse plainResponse = getReleasesPage("");
+        assertEquals(HttpStatus.OK.value(), plainResponse.getStatus());
+        assertFalse(isFilteredResponse(plainResponse.getContentAsString()));
+        verify(withoutDetailsCache, timeout(2000)).putBytes(any());
+        assertFalse(isFilteredResponse(withoutDetailsCache.content()));
+    }
+
+    @Test
+    public void should_bypass_populated_release_cache_for_truthy_boolean_filters() throws Exception {
+        mockFilteredReleaseQueries();
+        InMemoryResponseCache withoutDetailsCache = enableReleaseCache();
+
+        MockHttpServletResponse firstResponse = getReleasesPage("");
+        assertEquals(HttpStatus.OK.value(), firstResponse.getStatus());
+        String unfilteredBody = firstResponse.getContentAsString();
+        assertFalse(isFilteredResponse(unfilteredBody));
+        verify(withoutDetailsCache, timeout(2000)).putBytes(any());
+
+        for (String query : List.of(
+                "luceneSearch=1",
+                "isNewClearingWithSourceAvailable=yes",
+                "recentReleasesWithoutClearing=on")) {
+            MockHttpServletResponse filteredResponse = getReleasesPage(query);
+            assertEquals(HttpStatus.OK.value(), filteredResponse.getStatus());
+            assertTrue(isFilteredResponse(filteredResponse.getContentAsString()), "Expected cache bypass for " + query);
+        }
+
+        MockHttpServletResponse cachedResponse = getReleasesPage("");
+        assertEquals(HttpStatus.OK.value(), cachedResponse.getStatus());
+        assertEquals(unfilteredBody, cachedResponse.getContentAsString());
+        verify(withoutDetailsCache, after(500).times(1)).putBytes(any());
+    }
+
+    private void mockFilteredReleaseQueries() throws TException {
+        Release filteredRelease = new Release("Filtered Release", "9.9.9", "filtered-comp")
+                .setId("filtered-release-id");
+        Map<PaginationData, List<Release>> filteredPage = Collections.singletonMap(
+                new PaginationData().setRowsPerPage(1).setDisplayStart(0).setTotalRowCount(1),
+                List.of(filteredRelease)
+        );
+        given(this.releaseServiceMock.refineSearch((String) isNull(), any(), any())).willReturn(filteredPage);
+        given(this.releaseServiceMock.getAccessibleNewReleasesWithSrc(any(), any())).willReturn(filteredPage);
+        given(this.releaseServiceMock.getRecentReleasesWithoutClearing(any())).willReturn(List.of(filteredRelease));
+    }
+
+    private InMemoryResponseCache enableReleaseCache() {
+        InMemoryResponseCache allDetailsCache = spy(new InMemoryResponseCache(CachedEndpoint.RELEASES_ALL_DETAILS));
+        InMemoryResponseCache withoutDetailsCache =
+                spy(new InMemoryResponseCache(CachedEndpoint.RELEASES_WITHOUT_DETAILS));
+        given(cacheManagerMock.isEnabled()).willReturn(true);
+        given(cacheManagerMock.isEndpointEnabled(any())).willReturn(true);
+        given(cacheManagerMock.isPerRoleCachingEnabled(any())).willReturn(false);
+        doReturn(allDetailsCache).when(cacheManagerMock).getCache(eq(CachedEndpoint.RELEASES_ALL_DETAILS), anyString());
+        doReturn(withoutDetailsCache).when(cacheManagerMock)
+                .getCache(eq(CachedEndpoint.RELEASES_WITHOUT_DETAILS), anyString());
+        return withoutDetailsCache;
+    }
+
+    private MockHttpServletResponse getReleasesPage(String query) throws Exception {
+        MockMvc cacheMockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
+                .addFilters(cacheReadFilterRegistration.getFilter())
+                .build();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+                "admin@sw360.org", "12345",
+                List.of(new SimpleGrantedAuthority("READ"), new SimpleGrantedAuthority("WRITE"))));
+        try {
+            String uri = query.isEmpty() ? "/api/releases" : "/api/releases?" + query;
+            return cacheMockMvc.perform(get(uri)).andReturn().getResponse();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+    }
+
+    private boolean isFilteredResponse(String body) throws IOException {
+        JsonNode releases = new ObjectMapper().readTree(body).path("_embedded").path("sw360:releases");
+        return releases.size() == 1 && "Filtered Release".equals(releases.get(0).path("name").asText());
+    }
+
+    private static class InMemoryResponseCache implements ResponseCache<Object> {
+        private final CachedEndpoint endpoint;
+        private volatile byte[] content;
+
+        InMemoryResponseCache(CachedEndpoint endpoint) {
+            this.endpoint = endpoint;
+        }
+
+        String content() {
+            return content == null ? null : new String(content, StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public CachedEndpoint endpoint() {
+            return endpoint;
+        }
+
+        @Override
+        public Optional<InputStream> getAsStream() {
+            return content == null ? Optional.empty() : Optional.of(new ByteArrayInputStream(content));
+        }
+
+        @Override
+        public void putBytes(byte[] serializedBytes) {
+            content = serializedBytes;
+        }
+
+        @Override
+        public void invalidate() {
+            content = null;
+        }
+
+        @Override
+        public boolean isEnabled() {
+            return true;
+        }
+
+        @Override
+        public CacheStatistics getStatistics() {
+            return null;
+        }
     }
 }
