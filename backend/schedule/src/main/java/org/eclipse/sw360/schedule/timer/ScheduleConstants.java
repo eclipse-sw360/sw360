@@ -91,18 +91,18 @@ public class ScheduleConstants {
     }
 
     private static void loadScheduledServiceProperties(Properties props, String serviceName, String offsetPropertyName, String offsetDefault, String intervalPropertyName, String intervalDefault) {
-        loadIntProperty(props, serviceName, offsetPropertyName, offsetDefault, SYNC_FIRST_RUN_OFFSET_SEC);
-        loadIntProperty(props, serviceName, intervalPropertyName, intervalDefault, SYNC_INTERVAL_SEC);
+        loadIntProperty(props, serviceName, offsetPropertyName, offsetDefault, SYNC_FIRST_RUN_OFFSET_SEC, 0);
+        loadIntProperty(props, serviceName, intervalPropertyName, intervalDefault, SYNC_INTERVAL_SEC, 1);
     }
 
-    private static void loadIntProperty(Properties props, String serviceName, String propertyName, String defaultValue, ConcurrentHashMap<String, Integer> targetMap) {
+    static void loadIntProperty(Properties props, String serviceName, String propertyName, String defaultValue, ConcurrentHashMap<String, Integer> targetMap, int minValue) {
         String raw = props.getProperty(propertyName, defaultValue);
         String value = raw == null ? defaultValue : raw.trim();
         int parsed;
         try {
             parsed = Integer.parseInt(value);
-            if (parsed < 0) {
-                log.warn("Property {} has negative value ({}). Using default: {}", propertyName, value, defaultValue);
+            if (parsed < minValue) {
+                log.warn("Property {} must be >= {} (got {}). Using default: {}", propertyName, minValue, value, defaultValue);
                 parsed = Integer.parseInt(defaultValue.trim());
                 invalidConfiguredServices.add(serviceName); // mark as invalid config
             }
