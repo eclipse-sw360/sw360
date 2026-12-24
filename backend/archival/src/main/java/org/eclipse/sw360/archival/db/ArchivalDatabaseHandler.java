@@ -11,7 +11,7 @@ package org.eclipse.sw360.archival.db;
 
 import com.ibm.cloud.cloudant.v1.Cloudant;
 import org.eclipse.sw360.datahandler.cloudantclient.DatabaseConnectorCloudant;
-import org.eclipse.sw360.datahandler.thrift.SW360Exception;
+import org.eclipse.sw360.datahandler.services.common.SW360Exception;
 import org.eclipse.sw360.datahandler.services.archival.ArchivalRecord;
 
 import java.net.MalformedURLException;
@@ -33,7 +33,11 @@ public class ArchivalDatabaseHandler {
 
     public ArchivalRecord add(ArchivalRecord record) throws SW360Exception {
         ArchivalRecordDocument doc = ArchivalRecordDocument.fromRecord(record);
-        repository.add(doc);
+        try {
+            repository.add(doc);
+        } catch (org.eclipse.sw360.datahandler.thrift.SW360Exception e) {
+            throw new SW360Exception(e.getMessage(), e);
+        }
         return doc.toRecord();
     }
 

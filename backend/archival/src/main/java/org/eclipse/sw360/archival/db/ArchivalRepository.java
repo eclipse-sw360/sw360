@@ -13,7 +13,7 @@ import com.ibm.cloud.cloudant.v1.model.DesignDocumentViewsMapReduce;
 import com.ibm.cloud.cloudant.v1.model.Document;
 import org.eclipse.sw360.datahandler.cloudantclient.DatabaseConnectorCloudant;
 import org.eclipse.sw360.datahandler.cloudantclient.DatabaseRepositoryCloudantClient;
-import org.eclipse.sw360.datahandler.thrift.SW360Exception;
+import org.eclipse.sw360.datahandler.services.common.SW360Exception;
 
 import java.util.HashMap;
 import java.util.List;
@@ -69,10 +69,14 @@ public class ArchivalRepository extends DatabaseRepositoryCloudantClient<Archiva
         if (id == null || id.isBlank()) {
             throw new SW360Exception("cannot update an archival record without an id");
         }
-        Document current = getConnector().getDocument(id);
-        doc.setId(id);
-        doc.setDocId(id);
-        doc.setRevision(current.getRev());
+        try {
+            Document current = getConnector().getDocument(id);
+            doc.setId(id);
+            doc.setDocId(id);
+            doc.setRevision(current.getRev());
+        } catch (org.eclipse.sw360.datahandler.thrift.SW360Exception e) {
+            throw new SW360Exception(e.getMessage(), e);
+        }
         update(doc);
     }
 }

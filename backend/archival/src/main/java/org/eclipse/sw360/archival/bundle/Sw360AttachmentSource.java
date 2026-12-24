@@ -10,7 +10,7 @@
 package org.eclipse.sw360.archival.bundle;
 
 import org.eclipse.sw360.datahandler.couchdb.AttachmentConnector;
-import org.eclipse.sw360.datahandler.thrift.SW360Exception;
+import org.eclipse.sw360.datahandler.services.common.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentContent;
 import org.eclipse.sw360.datahandler.services.archival.AttachmentMetadata;
 
@@ -44,7 +44,7 @@ public final class Sw360AttachmentSource implements AttachmentSource {
     public InputStream open() throws IOException {
         try {
             return connector.unsafeGetAttachmentStream(content);
-        } catch (SW360Exception e) {
+        } catch (org.eclipse.sw360.datahandler.thrift.SW360Exception e) {
             throw new IOException("failed to open attachment stream for "
                     + content.getId() + ": " + e.getMessage(), e);
         }
