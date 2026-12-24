@@ -814,7 +814,9 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
 
     @PreAuthorize("hasAuthority('WRITE')")
     @Operation(
-            description = "Create a duplicate project.",
+            description = "Create a duplicate project. Optional booleans are copyPackages (default true), " +
+                    "copyAttachments (default false), copyObligations (default false), and " +
+                    "copyVulnerabilityRatings (default true).",
             tags = {"Projects"}
     )
     @ApiResponses(value = {
@@ -826,20 +828,40 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
     public ResponseEntity<EntityModel<Project>> createDuplicateProject(
             @Parameter(description = "Project ID to copy.")
             @PathVariable("id") String id,
-            @Parameter(schema = @Schema(implementation = Project.class))
+            @Parameter(description = "Optional copyPackages, copyAttachments, copyObligations, and " +
+                    "copyVulnerabilityRatings boolean fields.",
+                    schema = @Schema(implementation = Project.class))
             @RequestBody Map<String, Object> reqBodyMap
     ) throws TException {
         if (!reqBodyMap.containsKey("name") && !reqBodyMap.containsKey("version")) {
             throw new BadRequestClientException(
                     "Field name or version should be present in request body to create duplicate of a project");
         }
+        boolean copyVulnerabilityRatings = Sw360ProjectService.shouldCopyOption(reqBodyMap, "copyVulnerabilityRatings", true);
+        boolean copyPackages = Sw360ProjectService.shouldCopyOption(reqBodyMap, "copyPackages", true);
+        boolean copyAttachments = Sw360ProjectService.shouldCopyOption(reqBodyMap, "copyAttachments", false);
+        boolean copyObligations = Sw360ProjectService.shouldCopyOption(reqBodyMap, "copyObligations", false);
         User user = restControllerHelper.getSw360UserFromAuthentication();
         Project sw360Project = projectService.getProjectForUserById(id, user);
+        String sourceObligationId = sw360Project.getLinkedObligationId();
+        Set<Attachment> sourceAttachments = new HashSet<>(CommonUtils.nullToEmptySet(sw360Project.getAttachments()));
+        Map<String, ProjectPackageRelationship> sourcePackageIds = sw360Project.isSetPackageIds()
+                ? new HashMap<>(sw360Project.getPackageIds()) : null;
         Project updateProject = convertToProject(reqBodyMap);
         sw360Project = this.restControllerHelper.updateProject(sw360Project, updateProject, reqBodyMap,
                 mapOfProjectFieldsToRequestBody);
-        normalizeStateForDuplicatedProject(sw360Project);
+        Sw360ProjectService.restorePackagesForDuplicate(sw360Project, sourcePackageIds, copyPackages);
+        if (copyAttachments) {
+            sw360Project.setAttachments(attachmentService.copyAttachments(sourceAttachments, user));
+        }
+        Sw360ProjectService.normalizeStateForDuplicatedProject(sw360Project, copyAttachments);
         Project createDuplicateProject = projectService.createProject(sw360Project, user);
+        if (copyObligations && !StringUtils.isBlank(sourceObligationId)) {
+            projectService.copyLinkedObligations(sourceObligationId, createDuplicateProject.getId(), user);
+        }
+        if (copyVulnerabilityRatings) {
+            vulnerabilityService.copyProjectVulnerabilityRatings(id, createDuplicateProject.getId(), user);
+        }
 
         HalResource<Project> halResource = createHalProject(createDuplicateProject, user);
 
@@ -5041,7 +5063,9 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
 
     @PreAuthorize("hasAuthority('WRITE')")
     @Operation(
-            description = "Create a duplicate project with dependency network.",
+            description = "Create a duplicate project with dependency network. Optional booleans are copyPackages " +
+                    "(default true), copyAttachments (default false), copyObligations (default false), and " +
+                    "copyVulnerabilityRatings (default true).",
             tags = {"Projects"}
     )
     @ApiResponses(value = {
@@ -5055,7 +5079,9 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
     public ResponseEntity<?> createDuplicateProjectWithDependencyNetwork(
             @Parameter(description = "Project ID to copy.")
             @PathVariable("id") String id,
-            @Parameter(schema = @Schema(implementation = Project.class))
+            @Parameter(description = "Optional copyPackages, copyAttachments, copyObligations, and " +
+                    "copyVulnerabilityRatings boolean fields.",
+                    schema = @Schema(implementation = Project.class))
             @RequestBody Map<String, Object> reqBodyMap
     ) throws TException {
         if (!SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
@@ -5066,13 +5092,25 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             throw new BadRequestClientException(
                     "Field name or version should be present in request body to create duplicate of a project");
         }
+        boolean copyVulnerabilityRatings = Sw360ProjectService.shouldCopyOption(reqBodyMap, "copyVulnerabilityRatings", true);
+        boolean copyPackages = Sw360ProjectService.shouldCopyOption(reqBodyMap, "copyPackages", true);
+        boolean copyAttachments = Sw360ProjectService.shouldCopyOption(reqBodyMap, "copyAttachments", false);
+        boolean copyObligations = Sw360ProjectService.shouldCopyOption(reqBodyMap, "copyObligations", false);
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         Project duplicatedProject = projectService.getProjectForUserById(id, sw360User);
+        String sourceObligationId = duplicatedProject.getLinkedObligationId();
+        Set<Attachment> sourceAttachments = new HashSet<>(CommonUtils.nullToEmptySet(duplicatedProject.getAttachments()));
+        Map<String, ProjectPackageRelationship> sourcePackageIds = duplicatedProject.isSetPackageIds()
+                ? new HashMap<>(duplicatedProject.getPackageIds()) : null;
         Project projectFromRequest = convertToProject(reqBodyMap);
         duplicatedProject.unsetReleaseIdToUsage();
         projectFromRequest.unsetReleaseIdToUsage();
         duplicatedProject = this.restControllerHelper.updateProject(duplicatedProject, projectFromRequest, reqBodyMap,
                 mapOfProjectFieldsToRequestBody);
+        Sw360ProjectService.restorePackagesForDuplicate(duplicatedProject, sourcePackageIds, copyPackages);
+        if (copyAttachments) {
+            duplicatedProject.setAttachments(attachmentService.copyAttachments(sourceAttachments, sw360User));
+        }
 
         if (reqBodyMap.get("dependencyNetwork") != null) {
             try {
@@ -5084,27 +5122,20 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
         }
 
         projectService.syncReleaseRelationNetworkAndReleaseIdToUsage(duplicatedProject, sw360User);
-        normalizeStateForDuplicatedProject(duplicatedProject);
+        Sw360ProjectService.normalizeStateForDuplicatedProject(duplicatedProject, copyAttachments);
         Project createdProject = projectService.createProject(duplicatedProject, sw360User);
+        if (copyObligations && !StringUtils.isBlank(sourceObligationId)) {
+            projectService.copyLinkedObligations(sourceObligationId, createdProject.getId(), sw360User);
+        }
+        if (copyVulnerabilityRatings) {
+            vulnerabilityService.copyProjectVulnerabilityRatings(id, createdProject.getId(), sw360User);
+        }
 
         HalResource<ProjectDTO> projectDTOHalResource = createHalProjectDTO(createdProject, sw360User);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}")
                 .buildAndExpand(createdProject.getId()).toUri();
 
         return ResponseEntity.created(location).body(projectDTOHalResource);
-    }
-
-    private void normalizeStateForDuplicatedProject(Project duplicatedProject) {
-        duplicatedProject.setState(ProjectState.ACTIVE);
-        duplicatedProject.unsetPhaseOutSince();
-        duplicatedProject.unsetModifiedBy();
-        duplicatedProject.unsetModifiedOn();
-        duplicatedProject.unsetId();
-        duplicatedProject.unsetRevision();
-        duplicatedProject.unsetAttachments();
-        duplicatedProject.unsetClearingRequestId();
-        duplicatedProject.setClearingState(ProjectClearingState.OPEN);
-        duplicatedProject.unsetLinkedObligationId();
     }
 
     @Operation(
