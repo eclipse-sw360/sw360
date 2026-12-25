@@ -353,6 +353,28 @@ public class ApiResponseCacheManager {
         }
     }
 
+    /**
+     * Invalidate all component-related API response caches.
+     *
+     * @param reason The operation that triggered cache invalidation (for logging/tracking)
+     */
+    public void invalidateComponentCaches(String reason) {
+        log.info("Invalidating component caches. Reason: {}", reason);
+        invalidate(CachedEndpoint.COMPONENTS_ALL_DETAILS);
+        invalidate(CachedEndpoint.COMPONENTS_WITHOUT_DETAILS);
+    }
+
+    /**
+     * Invalidate all release-related API response caches.
+     *
+     * @param reason The operation that triggered cache invalidation (for logging/tracking)
+     */
+    public void invalidateReleaseCaches(String reason) {
+        log.info("Invalidating release caches. Reason: {}", reason);
+        invalidate(CachedEndpoint.RELEASES_ALL_DETAILS);
+        invalidate(CachedEndpoint.RELEASES_WITHOUT_DETAILS);
+    }
+
     public boolean isEnabled() {
         ensureInitialized();
         return globalCacheEnabled;

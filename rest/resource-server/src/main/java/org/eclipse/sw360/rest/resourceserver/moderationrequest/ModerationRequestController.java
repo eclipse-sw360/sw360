@@ -43,6 +43,7 @@ import org.eclipse.sw360.datahandler.thrift.spdx.documentcreationinformation.Doc
 import org.eclipse.sw360.datahandler.thrift.spdx.spdxdocument.SPDXDocument;
 import org.eclipse.sw360.datahandler.thrift.spdx.spdxpackageinfo.PackageInformation;
 import org.eclipse.sw360.datahandler.thrift.users.User;
+import org.eclipse.sw360.rest.resourceserver.cache.ApiResponseCacheManager;
 import org.eclipse.sw360.rest.resourceserver.component.Sw360ComponentService;
 import org.eclipse.sw360.rest.resourceserver.core.BadRequestClientException;
 import org.eclipse.sw360.rest.resourceserver.core.HalResource;
@@ -111,6 +112,9 @@ public class ModerationRequestController implements RepresentationModelProcessor
 
     @NonNull
     private final Sw360ComponentService componentService;
+
+    @NonNull
+    private final ApiResponseCacheManager cacheManager;
 
     @Operation(
             summary = "List all of the service's moderation requests.",
@@ -362,6 +366,9 @@ public class ModerationRequestController implements RepresentationModelProcessor
             case ACCEPT:
                 moderationStatus = sw360ModerationRequestService.acceptRequest(moderationRequest, patch.getComment(),
                         sw360User);
+                if (moderationStatus == ModerationState.APPROVED) {
+                    invalidateCachesForDocumentType(moderationRequest.getDocumentType());
+                }
                 break;
             case REJECT:
                 moderationStatus = sw360ModerationRequestService.rejectRequest(moderationRequest, patch.getComment(),
@@ -782,6 +789,15 @@ public class ModerationRequestController implements RepresentationModelProcessor
         } else {
             response.put("message", "No valid moderation requests found.");
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(response);
+        }
+    }
+
+    private void invalidateCachesForDocumentType(DocumentType documentType) {
+        if (documentType == DocumentType.COMPONENT) {
+            cacheManager.invalidateComponentCaches("acceptModerationRequest");
+        } else if (documentType == DocumentType.RELEASE) {
+            cacheManager.invalidateReleaseCaches("acceptModerationRequest");
+            cacheManager.invalidateComponentCaches("acceptModerationRequest");
         }
     }
 }
