@@ -308,7 +308,7 @@ public class OSADLObligationConnector extends ObligationConnector {
 				}
 			}
 
-			if (ORpos.getFirst() != 1) {
+			if (ORpos.isEmpty() || ORpos.getFirst() != 1) {
 				return text.split(" ")[0];
 			} else {
 				int lastORPos = ORpos.getFirst();
