@@ -20,7 +20,7 @@ import org.eclipse.sw360.datahandler.permissions.PermissionUtils;
 import org.eclipse.sw360.datahandler.thrift.PaginationData;
 import org.eclipse.sw360.datahandler.thrift.RequestStatus;
 import org.eclipse.sw360.datahandler.thrift.RequestSummary;
-import org.eclipse.sw360.datahandler.thrift.SW360Exception;
+import org.eclipse.sw360.datahandler.services.common.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.licenses.*;
 import org.eclipse.sw360.datahandler.thrift.CustomProperties;
 import org.eclipse.sw360.datahandler.thrift.users.User;
@@ -171,10 +171,14 @@ public class LicenseHandler implements LicenseImportExportGateway {
      * Get a single license by providing its ID, with obligations filtered for the given organisation
      */
     public License getByID(String id, String organisation) throws SW360Exception {
-        assertNotEmpty(id);
-        assertNotEmpty(organisation);
+        try {
+            assertNotEmpty(id);
+            assertNotEmpty(organisation);
 
-        return handler.getLicenseForOrganisation(id, organisation);
+            return handler.getLicenseForOrganisation(id, organisation);
+        } catch (org.eclipse.sw360.datahandler.thrift.SW360Exception e) {
+            throw new SW360Exception(e.getMessage(), e);
+        }
     }
 
     public License getByIDWithOwnModerationRequests(String id, String organisation, User user) throws TException {
