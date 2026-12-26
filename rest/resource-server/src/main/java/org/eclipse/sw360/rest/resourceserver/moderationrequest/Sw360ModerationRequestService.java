@@ -280,7 +280,7 @@ public class Sw360ModerationRequestService {
                     ComponentService.Iface sw360ComponentClient = getThriftComponentClient();
                     if (request.isRequestDocumentDelete()) {
                         actionStatus = sw360ComponentClient.deleteRelease(request.getDocumentId(), reviewer);
-                        if (actionStatus.equals(RequestStatus.SUCCESS)) {
+                        if (actionStatus != null && actionStatus.equals(RequestStatus.SUCCESS)) {
                             SW360Utils.removeReleaseVulnerabilityRelation(request.getDocumentId(), getUserFromRequest(request));
                         }
                     } else {
