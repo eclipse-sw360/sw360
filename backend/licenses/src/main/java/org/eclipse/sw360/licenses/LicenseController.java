@@ -31,7 +31,7 @@ import org.eclipse.sw360.datahandler.services.licenses.Obligation;
 import org.eclipse.sw360.datahandler.services.licenses.ObligationElement;
 import org.eclipse.sw360.datahandler.services.licenses.ObligationLevel;
 import org.eclipse.sw360.datahandler.services.licenses.ObligationNode;
-import org.eclipse.sw360.datahandler.thrift.SW360Exception;
+import org.eclipse.sw360.datahandler.services.common.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.eclipse.sw360.exporter.utils.ZipTools;
@@ -486,10 +486,10 @@ public class LicenseController {
             @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException, IOException {
         User user = UserUtils.buildUser(email, department, userGroup);
         if (!PermissionUtils.isUserAtLeast(UserGroup.ADMIN, user)) {
-            throw new SW360Exception("Unable to upload license file. User is not admin.").setErrorCode(403);
+            throw new SW360Exception("Unable to upload license file. User is not admin.", 403);
         }
         if (file == null || file.isEmpty()) {
-            throw new SW360Exception("Unable to upload license file. File is null or empty.").setErrorCode(400);
+            throw new SW360Exception("Unable to upload license file. File is null or empty.", 400);
         }
         final HashMap<String, InputStream> inputMap = new HashMap<>();
         try (InputStream inputStream = file.getInputStream()) {
@@ -511,7 +511,7 @@ public class LicenseController {
             @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException, IOException {
         User user = UserUtils.buildUser(email, department, userGroup);
         if (!PermissionUtils.isUserAtLeast(UserGroup.ADMIN, user)) {
-            throw new SW360Exception("Unable to download archive license. User is not admin.").setErrorCode(403);
+            throw new SW360Exception("Unable to download archive license. User is not admin.", 403);
         }
         return licenseHandler.exportArchive();
     }
