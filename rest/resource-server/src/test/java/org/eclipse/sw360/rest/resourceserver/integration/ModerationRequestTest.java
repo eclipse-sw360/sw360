@@ -240,6 +240,9 @@ public class ModerationRequestTest extends TestIntegrationBase {
         );
 
         assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assert response.getBody() != null;
+        assertTrue(response.getBody().contains("Action is required"));
+        assertTrue(response.getBody().contains("ACCEPT"));
     }
 
     @Test
