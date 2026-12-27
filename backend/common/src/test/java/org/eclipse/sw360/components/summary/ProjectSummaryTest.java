@@ -69,6 +69,9 @@ public class ProjectSummaryTest {
                 case RELEASE_ID_TO_USAGE:
                     project.releaseIdToUsage = Collections.emptyMap();
                     break;
+                case PACKAGE_IDS:
+                    project.packageIds = Collections.emptyMap();
+                    break;
                 case RELEASE_CLEARING_STATE_SUMMARY:
                     project.releaseClearingStateSummary = new ReleaseClearingStateSummary();
                     break;

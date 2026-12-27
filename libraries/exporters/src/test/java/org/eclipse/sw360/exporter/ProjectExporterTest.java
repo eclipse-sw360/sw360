@@ -11,6 +11,7 @@ package org.eclipse.sw360.exporter;
 
 import org.eclipse.sw360.datahandler.thrift.components.ComponentService;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectService;
+import org.eclipse.sw360.datahandler.thrift.packages.PackageService;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.junit.Assert;
 import org.junit.Test;
@@ -32,12 +33,15 @@ public class ProjectExporterTest {
     ProjectService.Iface projectClient;
 
     @Mock
+    PackageService.Iface packageClient;
+
+    @Mock
     User user;
 
     @Test
     public void testEveryRenderedProjectFieldHasAHeader() throws Exception {
         ProjectExporter exporter = new ProjectExporter(componentClient,
-                projectClient, user, Collections.emptyList(), false);
+                projectClient, packageClient, user, Collections.emptyList(), false);
         Assert.assertEquals(ProjectExporter.HEADERS.size(), ProjectExporter.PROJECT_RENDERED_FIELDS.size());
     }
 }
