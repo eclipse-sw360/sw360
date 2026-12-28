@@ -2755,7 +2755,7 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
 
     private ProjectExporter getProjectExporterObject(List<Project> documents, User user, boolean extendedByReleases) throws SW360Exception {
         return new ProjectExporter(ThriftClients.makeComponentClient(),
-                ThriftClients.makeProjectClient(), user, documents, extendedByReleases);
+                ThriftClients.makeProjectClient(), ThriftClients.makePackageClient(), user, documents, extendedByReleases);
     }
 
     public ByteBuffer getProjectReportBuffer(
@@ -2798,7 +2798,7 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
 
     public ByteBuffer downloadExcel(User user, boolean extendedByReleases, String token) throws SW360Exception {
         ProjectExporter exporter = new ProjectExporter(ThriftClients.makeComponentClient(),
-                ThriftClients.makeProjectClient(), user, extendedByReleases);
+                ThriftClients.makeProjectClient(), ThriftClients.makePackageClient(), user, extendedByReleases);
         try {
             InputStream stream = exporter.downloadExcelSheet(token);
             return ByteBuffer.wrap(IOUtils.toByteArray(stream));
@@ -3321,7 +3321,7 @@ public class ProjectDatabaseHandler extends AttachmentAwareDatabaseHandler {
             return exporter.toByteBuffer(projects);
         }
         List<Map<String, String>> records = exporter.makeRecords(projects);
-        List<String> headers = reportBean.isWithLinkedReleases() ? ProjectExporter.HEADERS_EXTENDED_BY_RELEASES : ProjectExporter.HEADERS;
+        List<String> headers = exporter.getHeaders();
         return switch (fmt) {
             case ReportFormat.CSV -> {
                 List<List<String>> rows = new ArrayList<>();

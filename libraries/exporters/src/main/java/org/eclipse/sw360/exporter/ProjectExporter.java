@@ -16,6 +16,8 @@ import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.ThriftUtils;
 import org.eclipse.sw360.datahandler.thrift.components.ComponentService;
 import org.eclipse.sw360.datahandler.thrift.components.Release;
+import org.eclipse.sw360.datahandler.thrift.packages.PackageService;
+import org.eclipse.sw360.datahandler.thrift.packages.Package;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
 import org.eclipse.sw360.datahandler.thrift.projects.ProjectService;
 import org.eclipse.sw360.datahandler.thrift.users.User;
@@ -32,6 +34,7 @@ import static org.eclipse.sw360.datahandler.thrift.projects.Project._Fields.*;
 public class ProjectExporter extends ExcelExporter<Project, ProjectHelper> {
 
     private static final Map<String, String> nameToDisplayName;
+    public static final String LINKED_PACKAGES_HEADER = "linked packages";
 
     static {
         nameToDisplayName = new HashMap<>();
@@ -66,6 +69,7 @@ public class ProjectExporter extends ExcelExporter<Project, ProjectHelper> {
         nameToDisplayName.put(EXTERNAL_IDS.getFieldName(), "external IDs");
         nameToDisplayName.put(ADDITIONAL_DATA.getFieldName(), "additional data");
         nameToDisplayName.put(VISBILITY.getFieldName(), "Project visibility");
+        nameToDisplayName.put(PACKAGE_IDS.getFieldName(), LINKED_PACKAGES_HEADER);
     }
 
     private static final List<Project._Fields> PROJECT_REQUIRED_FIELDS = ImmutableList.<Project._Fields>builder()
@@ -84,6 +88,7 @@ public class ProjectExporter extends ExcelExporter<Project, ProjectHelper> {
             .add(EXTERNAL_IDS)
             .add(ADDITIONAL_DATA)
             .add(VISBILITY)
+            .add(PACKAGE_IDS)
             .build();
 
     public static final List<Project._Fields> PROJECT_RENDERED_FIELDS = Project.metaDataMap.keySet()
@@ -99,14 +104,18 @@ public class ProjectExporter extends ExcelExporter<Project, ProjectHelper> {
 
     public static List<String> HEADERS_EXTENDED_BY_RELEASES = ExporterHelper.addSubheadersWithPrefixesAsNeeded(HEADERS, ReleaseExporter.RELEASE_HEADERS_PROJECT_EXPORT, "release: ");
 
-    public ProjectExporter(ComponentService.Iface componentClient, ProjectService.Iface projectClient, User user, List<Project> projects, boolean extendedByReleases) throws SW360Exception {
-        super(new ProjectHelper(projectClient, user, extendedByReleases, new ReleaseHelper(componentClient, user)));
+    public ProjectExporter(ComponentService.Iface componentClient, ProjectService.Iface projectClient, PackageService.Iface packageClient, User user, List<Project> projects, boolean extendedByReleases) throws SW360Exception {
+        super(new ProjectHelper(projectClient, packageClient, user, extendedByReleases, new ReleaseHelper(componentClient, user)));
         preloadRelatedDataFor(projects, extendedByReleases, user);
     }
 
-    public ProjectExporter(ComponentService.Iface componentClient, ProjectService.Iface projectClient, User user,
+    public ProjectExporter(ComponentService.Iface componentClient, ProjectService.Iface projectClient, PackageService.Iface packageClient, User user,
             boolean extendedByReleases) throws SW360Exception {
-        super(new ProjectHelper(projectClient, user, extendedByReleases, new ReleaseHelper(componentClient, user)));
+        super(new ProjectHelper(projectClient, packageClient, user, extendedByReleases, new ReleaseHelper(componentClient, user)));
+    }
+
+    public List<String> getHeaders() {
+        return helper.getHeaders();
     }
 
     private void preloadRelatedDataFor(List<Project> projects, boolean withLinkedOfLinked, User user) throws SW360Exception {
@@ -121,6 +130,10 @@ public class ProjectExporter extends ExcelExporter<Project, ProjectHelper> {
         Set<String> linkedProjectIds = extractIds.apply(Project::getLinkedProjects);
         Map<String, Project> projectsById = ThriftUtils.getIdMap(helper.getProjects(linkedProjectIds, user));
         helper.setPreloadedLinkedProjects(projectsById);
+
+        Set<String> linkedPackageIds = extractIds.apply(Project::getPackageIds);
+        Map<String, Package> packagesById = ThriftUtils.getIdMap(helper.getPackages(linkedPackageIds));
+        helper.setPreloadedLinkedPackages(packagesById);
 
         Set<String> linkedReleaseIds = extractIds.apply(Project::getReleaseIdToUsage);
         preloadLinkedReleases(linkedReleaseIds, withLinkedOfLinked);
