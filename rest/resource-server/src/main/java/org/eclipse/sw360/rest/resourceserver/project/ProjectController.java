@@ -2167,6 +2167,8 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                 throw e;
             } catch (AccessDeniedException e) {
                 throw e;
+            } catch (BadRequestClientException e) {
+                throw e;
             } catch (Exception e) {
                 log.error("Failed to upload attachment: {}", filename, e);
                 throw new SW360Exception("Failed to upload attachment: " + filename);
@@ -2217,7 +2219,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
         }
     }
 
-    private void setAttachmentTypeAndCheckStatus(Attachment attachment, Map<String, Object> attachmentMap) throws SW360Exception {
+    private void setAttachmentTypeAndCheckStatus(Attachment attachment, Map<String, Object> attachmentMap) {
         String attachmentTypeStr = (String) attachmentMap.get("attachmentType");
         String checkStatusStr = (String) attachmentMap.get("checkStatus");
 
@@ -2225,14 +2227,14 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
             try {
                 attachment.setAttachmentType(AttachmentType.valueOf(attachmentTypeStr));
             } catch (IllegalArgumentException e) {
-                throw new SW360Exception("Invalid attachmentType: " + attachmentTypeStr);
+                throw new BadRequestClientException("Invalid attachmentType: " + attachmentTypeStr);
             }
         }
         if (checkStatusStr != null && !checkStatusStr.isEmpty()) {
             try {
                 attachment.setCheckStatus(CheckStatus.valueOf(checkStatusStr));
             } catch (IllegalArgumentException e) {
-                throw new SW360Exception("Invalid checkStatus: " + checkStatusStr);
+                throw new BadRequestClientException("Invalid checkStatus: " + checkStatusStr);
             }
         }
     }
