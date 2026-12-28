@@ -119,7 +119,7 @@ public class Sw360AttachmentService {
      */
     public Set<Attachment> filterAttachmentsToRemove(Source owner, Set<Attachment> allAttachments,
                                                      Collection<String> idsToDelete) throws TException {
-        Map<String, Attachment> knownAttachmentIds = allAttachments.stream()
+        Map<String, Attachment> knownAttachmentIds = CommonUtils.nullToEmptySet(allAttachments).stream()
                 .collect(Collectors.toMap(Attachment::getAttachmentContentId, v -> v));
         AttachmentService.Iface attachmentService = getThriftAttachmentClient();
 

@@ -1601,10 +1601,10 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
 
         try {
             Release release = releaseService.getReleaseForUserById(releaseId, user);
-            attachmentType = release.getAttachments().stream()
+            attachmentType = CommonUtils.nullToEmptySet(release.getAttachments()).stream()
                     .filter(att -> attachmentId.equals(att.getAttachmentContentId())).map(Attachment::getAttachmentType).findFirst().orElse(null);
             if (null == attachmentType) {
-                throw new SW360Exception("Cannot retrieve license information for attachment id " + attachmentId + " in release "
+                throw new ResourceNotFoundException("Cannot retrieve license information for attachment id " + attachmentId + " in release "
                         + releaseId + ".");
             }
             if (!attachmentType.equals(AttachmentType.COMPONENT_LICENSE_INFO_XML) &&
@@ -1801,11 +1801,11 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         final boolean INCLUDE_CONCLUDED_LICENSE = true;
 
         Map<String, String> assessmentSummaryMap = new HashMap<>();
-        List<String> cliAttachmentIds = release.getAttachments().stream()
+        List<String> cliAttachmentIds = CommonUtils.nullToEmptySet(release.getAttachments()).stream()
                 .filter(att -> att.getAttachmentType().equals(AttachmentType.COMPONENT_LICENSE_INFO_XML))
                 .map(Attachment::getAttachmentContentId).collect(Collectors.toList());
         if (cliAttachmentIds.size() != 1) {
-            throw new SW360Exception("Number of CLI attachments must be 1");
+            throw new BadRequestClientException("Number of CLI attachments must be 1");
         }
         List<LicenseInfoParsingResult> licenseInfoResult = sw360LicenseInfoService.getLicenseInfoForAttachment(release,
                 user, cliAttachmentIds.get(0), INCLUDE_CONCLUDED_LICENSE);
@@ -2056,7 +2056,7 @@ public class ReleaseController implements RepresentationModelProcessor<Repositor
         List<Map<String,String>> results = new ArrayList<>();
         boolean found = false;
         boolean type = true;
-        for (Attachment attachment : sw360Release.getAttachments()) {
+        for (Attachment attachment : CommonUtils.nullToEmptySet(sw360Release.getAttachments())) {
             if (attachContentId.equals(attachment.getAttachmentContentId())) {
                 found =true;
                 type = attachment.getAttachmentType() == AttachmentType.COMPONENT_LICENSE_INFO_XML

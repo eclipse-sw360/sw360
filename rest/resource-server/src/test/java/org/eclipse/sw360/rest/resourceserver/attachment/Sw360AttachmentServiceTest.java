@@ -112,6 +112,14 @@ public class Sw360AttachmentServiceTest {
     }
 
     @Test
+    public void testFilterAttachmentsToRemoveHandlesNullAttachments() throws TException {
+        Set<Attachment> filtered = attachmentService.filterAttachmentsToRemove(Source.releaseId("r"),
+                null, Collections.singletonList(attachmentId(1)));
+        assertThat(filtered).isEmpty();
+        verifyNoMoreInteractions(thriftService);
+    }
+
+    @Test
     public void testFilterAttachmentsToRemoveAllValid() throws TException {
         Source owner = createSource();
         Set<Attachment> allAttachments = createAttachmentSet(3);
