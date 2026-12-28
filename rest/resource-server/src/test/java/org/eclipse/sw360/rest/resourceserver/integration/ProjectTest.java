@@ -1684,6 +1684,40 @@ public class ProjectTest extends TestIntegrationBase {
         assertEquals(HttpStatus.OK, response.getStatusCode());
     }
 
+    @Test
+    public void should_reject_project_attachment_with_invalid_attachment_type() throws IOException, TException {
+        assertInvalidAttachmentValueIsRejected("attachmentType");
+    }
+
+    @Test
+    public void should_reject_project_attachment_with_invalid_check_status() throws IOException, TException {
+        assertInvalidAttachmentValueIsRejected("checkStatus");
+    }
+
+    private void assertInvalidAttachmentValueIsRejected(String field) throws IOException, TException {
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
+
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        body.add("file", new ByteArrayResource("content".getBytes()) {
+            @Override
+            public String getFilename() {
+                return "test.txt";
+            }
+        });
+        body.add("attachments", "[{\"" + field + "\":\"INVALID\"}]");
+
+        ResponseEntity<String> response =
+                new TestRestTemplate().exchange("http://localhost:" + port + "/api/projects/" + project1.getId() + "/attachments",
+                        HttpMethod.POST,
+                        new HttpEntity<>(body, headers),
+                        String.class);
+
+        assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode());
+        assertTrue(response.getBody().contains("Invalid " + field + ": INVALID"));
+        verify(attachmentServiceMock, never()).uploadAttachment(any(), any(), any());
+    }
+
     // ========== REPORTS & ADMINISTRATION ==========
 
     @Test
