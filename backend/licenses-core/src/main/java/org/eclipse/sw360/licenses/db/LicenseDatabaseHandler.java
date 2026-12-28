@@ -872,6 +872,9 @@ public class LicenseDatabaseHandler {
 
     public List<Obligation> getObligationsByLicenseId(String id) throws SW360Exception {
         License license = licenseRepository.get(id);
+        if (license == null) {
+            throw fail(404, "License not found with ID: " + id);
+        }
         Set<String> ids = license.getObligationDatabaseIds();
         return getObligationsByIds(ids);
     }

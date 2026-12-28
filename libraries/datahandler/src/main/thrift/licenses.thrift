@@ -300,7 +300,7 @@ service LicenseService {
     /**
      * get obligations with license id
      **/
-    list<Obligation> getObligationsByLicenseId( 1: string id);
+    list<Obligation> getObligationsByLicenseId( 1: string id) throws (1: SW360Exception exp);
 
     LicenseType getLicenseTypeById( 1: string id) throws (1: SW360Exception exp);
 
