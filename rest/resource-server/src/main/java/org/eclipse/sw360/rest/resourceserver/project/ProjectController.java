@@ -840,6 +840,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                 mapOfProjectFieldsToRequestBody);
         normalizeStateForDuplicatedProject(sw360Project);
         Project createDuplicateProject = projectService.createProject(sw360Project, user);
+        projectService.copyAttachmentUsages(id, createDuplicateProject.getId(), user);
 
         HalResource<Project> halResource = createHalProject(createDuplicateProject, user);
 
@@ -5086,6 +5087,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
         projectService.syncReleaseRelationNetworkAndReleaseIdToUsage(duplicatedProject, sw360User);
         normalizeStateForDuplicatedProject(duplicatedProject);
         Project createdProject = projectService.createProject(duplicatedProject, sw360User);
+        projectService.copyAttachmentUsages(id, createdProject.getId(), sw360User);
 
         HalResource<ProjectDTO> projectDTOHalResource = createHalProjectDTO(createdProject, sw360User);
         URI location = ServletUriComponentsBuilder.fromCurrentRequest().path("/{id}")
