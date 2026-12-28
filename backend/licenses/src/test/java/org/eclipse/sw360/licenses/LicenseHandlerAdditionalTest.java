@@ -274,6 +274,20 @@ public class LicenseHandlerAdditionalTest {
     }
 
     @Test
+    public void testGetObligationsByNonExistentLicenseIdReturnsNotFound() {
+        SW360Exception exception = assertThrows(SW360Exception.class,
+                () -> handler.getObligationsByLicenseId("non_existent_id_12345"));
+
+        assertEquals(404, exception.getErrorCode());
+        assertEquals("License not found with ID: non_existent_id_12345", exception.getWhy());
+    }
+
+    @Test
+    public void testGetObligationsByLicenseIdWithoutObligations() throws Exception {
+        assertTrue(handler.getObligationsByLicenseId("TestLicense-1").isEmpty());
+    }
+
+    @Test
     public void testSearchObligationElementDoesNotThrow() throws Exception {
         assertNotNull("searchHandler should be initialized", handler.searchHandler);
         List<org.eclipse.sw360.datahandler.thrift.licenses.ObligationElement> results =
