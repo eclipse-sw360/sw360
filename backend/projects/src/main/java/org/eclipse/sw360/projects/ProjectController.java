@@ -32,7 +32,6 @@ import org.eclipse.sw360.datahandler.services.projects.ProjectData;
 import org.eclipse.sw360.datahandler.services.projects.ProjectLink;
 import org.eclipse.sw360.datahandler.services.projects.ProjectProjectRelationship;
 import org.eclipse.sw360.datahandler.services.projects.UsedReleaseRelations;
-import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -194,7 +193,7 @@ public class ProjectController {
             @RequestParam String group,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftProjectData(projectHandler.searchByGroup(group, user));
     }
@@ -204,7 +203,7 @@ public class ProjectController {
             @RequestParam String tag,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftProjectData(projectHandler.searchByTag(tag, user));
     }
@@ -214,7 +213,7 @@ public class ProjectController {
             @RequestParam String type,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftProjectData(projectHandler.searchByType(type, user));
     }
@@ -279,13 +278,13 @@ public class ProjectController {
             @PathVariable String id,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftProject(projectHandler.getProjectById(id, user));
     }
 
     @GetMapping("/{id}/ignore-visibility")
-    public Project getProjectByIdIgnoringVisibility(@PathVariable String id) throws SW360Exception {
+    public Project getProjectByIdIgnoringVisibility(@PathVariable String id) throws TException {
         return ProjectRestMapper.fromThriftProject(projectHandler.getProjectByIdIgnoringVisibility(id));
     }
 
@@ -304,7 +303,7 @@ public class ProjectController {
             @PathVariable String id,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftProject(projectHandler.getProjectByIdForEdit(id, user));
     }
@@ -570,7 +569,7 @@ public class ProjectController {
             @PathVariable String id,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftReleaseClearingStatusDataList(
                 projectHandler.getReleaseClearingStatuses(id, user));
@@ -581,7 +580,7 @@ public class ProjectController {
             @PathVariable String id,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftReleaseClearingStatusDataList(
                 projectHandler.getReleaseClearingStatusesWithAccessibility(id, user));
@@ -592,7 +591,7 @@ public class ProjectController {
             @PathVariable String id,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return projectHandler.getClearingStateInformationForListView(id, user);
     }
@@ -602,7 +601,7 @@ public class ProjectController {
             @PathVariable String id,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return projectHandler.getAccessibleClearingStateInformationForListView(id, user);
     }
@@ -612,7 +611,7 @@ public class ProjectController {
             @PathVariable String id,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return projectHandler.getAccessibleDependencyNetworkForListView(id, user);
     }
@@ -639,7 +638,7 @@ public class ProjectController {
             @RequestBody List<String> indexPath,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftReleaseLinks(
                 projectHandler.getReleaseLinksOfProjectNetWorkByIndexPath(id, indexPath, user));
@@ -650,7 +649,7 @@ public class ProjectController {
             @PathVariable String id,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftReleaseNodes(
                 projectHandler.getLinkedReleasesInDependencyNetworkOfProject(id, user));
@@ -784,7 +783,7 @@ public class ProjectController {
             @RequestParam String projectId,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftRequestSummary(
                 projectHandler.importCycloneDxFromAttachmentContent(user, attachmentContentId, projectId));
@@ -797,7 +796,7 @@ public class ProjectController {
             @RequestParam boolean doNotReplace,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftRequestSummary(
                 projectHandler.importCycloneDxFromAttachmentContentWithReplacePackageAndReleaseFlag(
@@ -811,7 +810,7 @@ public class ProjectController {
             @RequestParam boolean includeSubProjReleases,
             @RequestHeader("X-User-Email") String email,
             @RequestHeader(value = "X-User-Department", required = false) String department,
-            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws SW360Exception {
+            @RequestHeader(value = "X-User-Group", required = false) String userGroup) throws TException {
         User user = UserUtils.buildUser(email, department, userGroup);
         return ProjectRestMapper.fromThriftRequestSummary(
                 projectHandler.exportCycloneDxSbom(projectId, bomType, includeSubProjReleases, user));
@@ -819,7 +818,7 @@ public class ProjectController {
 
     @GetMapping("/sbom-import-info")
     public String getSbomImportInfoFromAttachmentAsString(
-            @RequestParam String attachmentContentId) throws SW360Exception {
+            @RequestParam String attachmentContentId) throws TException {
         return projectHandler.getSbomImportInfoFromAttachmentAsString(attachmentContentId);
     }
 
