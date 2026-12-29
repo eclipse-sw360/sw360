@@ -40,7 +40,6 @@ import org.springframework.hateoas.CollectionModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.util.FileCopyUtils;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import org.eclipse.sw360.datahandler.resourcelists.PaginationParameterException;
@@ -339,7 +338,7 @@ public class VendorController implements RepresentationModelProcessor<Repository
     })
     @PreAuthorize("hasAuthority('ADMIN')")
     @GetMapping(value = VENDORS_URL + "/exportVendorDetails")
-    public ResponseEntity<?> exportVendor(HttpServletResponse response) throws TException {
+    public void exportVendor(HttpServletResponse response) throws TException {
         User sw360User = restControllerHelper.getSw360UserFromAuthentication();
         if (!PermissionUtils.isAdmin(sw360User)) {
             throw new AccessDeniedException("User is not authorized to export vendors");
@@ -348,6 +347,7 @@ public class VendorController implements RepresentationModelProcessor<Repository
         try {
             ByteBuffer buffer = vendorService.exportExcel();
             String filename = String.format("vendors-%s.xlsx", SW360Utils.getCreatedOn());
+            response.setContentType(CONTENT_TYPE_OPENXML_SPREADSHEET);
             response.setHeader("Content-Disposition", String.format("attachment; filename=\"%s\"", filename));
             copyDataStreamToResponse(response, buffer);
         } catch (ResourceNotFoundException e) {
@@ -359,7 +359,6 @@ public class VendorController implements RepresentationModelProcessor<Repository
         } catch (Exception e) {
             throw new TException(e.getMessage());
         }
-        return ResponseEntity.ok(HttpStatus.OK);
     }
 
     @PreAuthorize("hasAuthority('ADMIN')")
@@ -416,6 +415,15 @@ public class VendorController implements RepresentationModelProcessor<Repository
     }
 
     private void copyDataStreamToResponse(HttpServletResponse response, ByteBuffer buffer) throws IOException {
-        FileCopyUtils.copy(buffer.array(), response.getOutputStream());
+        if (buffer == null) {
+            return;
+        }
+        ByteBuffer view = buffer.duplicate();
+        byte[] chunk = new byte[Math.min(8192, Math.max(view.remaining(), 1))];
+        while (view.hasRemaining()) {
+            int bytesToWrite = Math.min(chunk.length, view.remaining());
+            view.get(chunk, 0, bytesToWrite);
+            response.getOutputStream().write(chunk, 0, bytesToWrite);
+        }
     }
 }

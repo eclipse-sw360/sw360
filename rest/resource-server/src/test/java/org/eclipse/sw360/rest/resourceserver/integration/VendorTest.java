@@ -12,6 +12,7 @@
 package org.eclipse.sw360.rest.resourceserver.integration;
 
 import org.apache.thrift.TException;
+import org.eclipse.sw360.datahandler.common.SW360Constants;
 import org.eclipse.sw360.datahandler.resourcelists.ResourceClassNotFoundException;
 import org.eclipse.sw360.datahandler.thrift.PaginationData;
 import org.eclipse.sw360.datahandler.thrift.RequestStatus;
@@ -32,8 +33,10 @@ import org.springframework.http.ResponseEntity;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -423,20 +426,64 @@ public class VendorTest extends TestIntegrationBase {
     @Test
     public void should_export_vendors() throws IOException {
         HttpHeaders headers = getHeaders(port);
-        ResponseEntity<String> response =
+        ResponseEntity<byte[]> response =
                 new TestRestTemplate().exchange("http://localhost:" + port + "/api/vendors/exportVendorDetails",
                         HttpMethod.GET,
                         new HttpEntity<>(null, headers),
-                        String.class);
+                        byte[].class);
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
 
         // Verify response headers for file download
         HttpHeaders responseHeaders = response.getHeaders();
         assertNotNull(responseHeaders, "Response headers should not be null");
+        assertEquals(SW360Constants.CONTENT_TYPE_OPENXML_SPREADSHEET, responseHeaders.getFirst(HttpHeaders.CONTENT_TYPE),
+                "Should set OpenXML spreadsheet Content-Type");
         assertNotNull(responseHeaders.getFirst("Content-Disposition"), "Should have Content-Disposition header");
         assertTrue(Objects.requireNonNull(responseHeaders.getFirst("Content-Disposition")).contains("attachment"), "Should indicate file download");
         assertTrue(Objects.requireNonNull(responseHeaders.getFirst("Content-Disposition")).contains(".xlsx"), "Should specify Excel filename");
+        assertNotNull(response.getBody(), "Response body should not be null");
+        assertEquals(10000, response.getBody().length, "Response body should contain exact exported byte length");
+    }
+
+    @Test
+    public void should_export_only_remaining_bytes_from_sliced_buffer() throws TException {
+        byte[] backing = "PREFIX-VALID-TRAILING".getBytes(StandardCharsets.UTF_8);
+        ByteBuffer sliced = ByteBuffer.wrap(backing, 7, 5);
+        given(this.sw360VendorService.exportExcel()).willReturn(sliced);
+
+        HttpHeaders headers = getHeaders(port);
+        ResponseEntity<byte[]> response =
+                new TestRestTemplate().exchange("http://localhost:" + port + "/api/vendors/exportVendorDetails",
+                        HttpMethod.GET,
+                        new HttpEntity<>(null, headers),
+                        byte[].class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(SW360Constants.CONTENT_TYPE_OPENXML_SPREADSHEET,
+                response.getHeaders().getFirst(HttpHeaders.CONTENT_TYPE));
+        assertArrayEquals("VALID".getBytes(StandardCharsets.UTF_8), response.getBody());
+    }
+
+    @Test
+    public void should_export_vendors_from_direct_buffer() throws TException {
+        byte[] payload = "DIRECT-XLSX-BYTES".getBytes(StandardCharsets.UTF_8);
+        ByteBuffer direct = ByteBuffer.allocateDirect(payload.length);
+        direct.put(payload);
+        direct.flip();
+        given(this.sw360VendorService.exportExcel()).willReturn(direct);
+
+        HttpHeaders headers = getHeaders(port);
+        ResponseEntity<byte[]> response =
+                new TestRestTemplate().exchange("http://localhost:" + port + "/api/vendors/exportVendorDetails",
+                        HttpMethod.GET,
+                        new HttpEntity<>(null, headers),
+                        byte[].class);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(SW360Constants.CONTENT_TYPE_OPENXML_SPREADSHEET,
+                response.getHeaders().getFirst(HttpHeaders.CONTENT_TYPE));
+        assertArrayEquals(payload, response.getBody());
     }
 
     // ========== MERGE VENDOR TESTS ==========
