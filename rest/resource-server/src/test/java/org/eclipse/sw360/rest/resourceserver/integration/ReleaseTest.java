@@ -492,6 +492,40 @@ public class ReleaseTest extends TestIntegrationBase {
     }
 
     @Test
+    public void should_reject_assessment_summary_for_release_without_attachments() throws TException, IOException {
+        assertStatusForReleaseWithoutAttachments("/assessmentSummaryInfo", HttpStatus.BAD_REQUEST,
+                "Number of CLI attachments must be 1");
+    }
+
+    @Test
+    public void should_return_not_found_for_spdx_license_info_of_release_without_attachments()
+            throws TException, IOException {
+        assertStatusForReleaseWithoutAttachments("/spdxLicensesInfo?attachmentId=unknown", HttpStatus.NOT_FOUND,
+                "Cannot retrieve license information");
+    }
+
+    @Test
+    public void should_return_not_found_for_license_data_of_release_without_attachments()
+            throws TException, IOException {
+        assertStatusForReleaseWithoutAttachments("/licenseData/unknown", HttpStatus.NOT_FOUND,
+                "Attachment not found");
+    }
+
+    private void assertStatusForReleaseWithoutAttachments(String path, HttpStatus expectedStatus,
+            String expectedMessage) throws TException, IOException {
+        Release release = new Release(TestHelper.getDummyReleaseListForTest().get(0));
+        release.unsetAttachments();
+        given(releaseServiceMock.getReleaseForUserById(eq(TestHelper.release1Id), any())).willReturn(release);
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/releases/" + TestHelper.release1Id + path,
+                HttpMethod.GET, new HttpEntity<>(null, getHeaders(port)), String.class);
+
+        assertEquals(expectedStatus, response.getStatusCode());
+        assertTrue(response.getBody().contains(expectedMessage));
+    }
+
+    @Test
     public void should_delete_attachments_successfully() throws TException, IOException {
         Release release = new Release(TestHelper.getDummyReleaseListForTest().get(0));
         final AtomicReference<Release> refUpdatedRelease = new AtomicReference<>();
