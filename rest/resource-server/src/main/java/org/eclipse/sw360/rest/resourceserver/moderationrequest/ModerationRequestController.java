@@ -299,17 +299,57 @@ public class ModerationRequestController implements RepresentationModelProcessor
             User reviewer = restControllerHelper.getUserByEmail(modObjectMapper.get(REVIEWER).toString());
             restControllerHelper.addEmbeddedUser(halModerationRequest, reviewer, REVIEWER);
         }
-        String documentType = modObjectMapper.get("documentType").toString();
-        String documentId = modObjectMapper.get("documentId").toString();
-        if (documentType.equals((DocumentType.PROJECT).toString())) {
-            Project project = projectService.getProjectForUserById(documentId, sw360User);
-            restControllerHelper.addEmbeddedProject(halModerationRequest, project, true);
-        } else if (documentType.equals((DocumentType.RELEASE).toString())) {
-            Release release = releaseService.getReleaseForUserById(documentId, sw360User);
-            restControllerHelper.addEmbeddedRelease(halModerationRequest, release);
-        } else if (documentType.equals((DocumentType.COMPONENT).toString())) {
-            Component component = componentService.getComponentForUserById(documentId, sw360User);
-            restControllerHelper.addEmbeddedComponent(halModerationRequest, component);
+        Object documentTypeObj = modObjectMapper.get("documentType");
+        Object documentIdObj = modObjectMapper.get("documentId");
+        if (documentTypeObj == null || documentIdObj == null) {
+            return halModerationRequest;
+        }
+        String documentType = documentTypeObj.toString();
+        String documentId = documentIdObj.toString();
+        if (CommonUtils.isNullEmptyOrWhitespace(documentType) || CommonUtils.isNullEmptyOrWhitespace(documentId)) {
+            return halModerationRequest;
+        }
+        DocumentType parsedDocumentType;
+        try {
+            parsedDocumentType = DocumentType.valueOf(documentType);
+        } catch (IllegalArgumentException e) {
+            return halModerationRequest;
+        }
+        switch (parsedDocumentType) {
+            case PROJECT -> {
+                Project project = projectService.getProjectForUserById(documentId, sw360User);
+                restControllerHelper.addEmbeddedProject(halModerationRequest, project, true);
+            }
+            case RELEASE -> {
+                Release release = releaseService.getReleaseForUserById(documentId, sw360User);
+                restControllerHelper.addEmbeddedRelease(halModerationRequest, release);
+            }
+            case COMPONENT -> {
+                Component component = componentService.getComponentForUserById(documentId, sw360User);
+                restControllerHelper.addEmbeddedComponent(halModerationRequest, component);
+            }
+            case SPDX_DOCUMENT -> {
+                SPDXDocument spdxDocument = releaseService.getSPDXDocumentById(documentId, sw360User);
+                if (spdxDocument != null) {
+                    restControllerHelper.addEmbeddedSpdxDocument(halModerationRequest, spdxDocument);
+                }
+            }
+            case SPDX_DOCUMENT_CREATION_INFO -> {
+                DocumentCreationInformation documentCreationInfo =
+                        releaseService.getDocumentCreationInformationById(documentId, sw360User);
+                if (documentCreationInfo != null) {
+                    restControllerHelper.addEmbeddedDocumentCreationInformation(
+                            halModerationRequest, documentCreationInfo);
+                }
+            }
+            case SPDX_PACKAGE_INFO -> {
+                PackageInformation packageInfo = releaseService.getPackageInformationById(documentId, sw360User);
+                if (packageInfo != null) {
+                    restControllerHelper.addEmbeddedPackageInformation(halModerationRequest, packageInfo);
+                }
+            }
+            default -> {
+            }
         }
         return halModerationRequest;
     }

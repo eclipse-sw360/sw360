@@ -2650,9 +2650,6 @@ public class JacksonCustomizations {
         public static abstract class ProjectProjectRelationshipMixin extends ProjectProjectRelationship {
         }
 
-        /*
-        todo: get SPDX document changes in moderation requests
-         */
         @JsonIgnoreProperties({
                 "setId",
                 "setModerationState",
@@ -2688,18 +2685,17 @@ public class JacksonCustomizations {
                 "setPackageInfoDeletions",
                 "type",
                 "revision",
-                "moderatorsIterator",
-                "SPDXDocumentAdditions",
-                "SPDXDocumentDeletions",
-                "documentCreationInfoAdditions",
-                "documentCreationInfoDeletions",
-                "packageInfoAdditions",
-                "packageInfoDeletions",
-                "spdxdocumentAdditions",
-                "spdxdocumentDeletions"
+                "moderatorsIterator"
         })
         @JsonRootName(value = "moderationRequest")
         public static abstract class ModerationRequestMixin extends ModerationRequest {
+            @Override
+            @JsonProperty("SPDXDocumentAdditions")
+            abstract public SPDXDocument getSPDXDocumentAdditions();
+
+            @Override
+            @JsonProperty("SPDXDocumentDeletions")
+            abstract public SPDXDocument getSPDXDocumentDeletions();
         }
 
         @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -2941,7 +2937,7 @@ public class JacksonCustomizations {
         })
         abstract static class ProjectLinkMixin extends ProjectLink {}
 
-	@JsonInclude(JsonInclude.Include.NON_NULL)
+    @JsonInclude(JsonInclude.Include.NON_NULL)
         @JsonIgnoreProperties(value = {
                 "setId",
                 "setName",
