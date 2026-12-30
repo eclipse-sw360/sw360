@@ -2920,7 +2920,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
 
     @PreAuthorize("hasAuthority('WRITE')")
     @Operation(
-            description = "Import SBOM in SPDX format.",
+            description = "Import an SBOM in SPDX or CycloneDX format.",
             tags = {"Projects"}
     )
     @ApiResponses(value = {
@@ -2930,7 +2930,7 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
     })
     @PostMapping(value = PROJECTS_URL + "/import/SBOM", consumes = {MediaType.MULTIPART_FORM_DATA_VALUE})
     public ResponseEntity<?> importSBOM(
-            @Parameter(description = "Type of SBOM", example = "SPDX")
+            @Parameter(description = "SBOM format (SPDX or CycloneDX)", example = "SPDX")
             @RequestParam(value = "type", required = true) String type,
             @Parameter(description = "SBOM file")
             @RequestBody MultipartFile file
