@@ -14,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import org.apache.thrift.TException;
 import org.apache.thrift.transport.TTransportException;
 import org.eclipse.sw360.datahandler.common.CommonUtils;
+import org.eclipse.sw360.datahandler.permissions.PermissionUtils;
 import org.eclipse.sw360.datahandler.resourcelists.ResourceClassNotFoundException;
 import org.eclipse.sw360.datahandler.thrift.AddDocumentRequestStatus;
 import org.eclipse.sw360.datahandler.thrift.AddDocumentRequestSummary;
@@ -137,9 +138,10 @@ public class Sw360VendorService {
         try {
             VendorService.Iface sw360VendorClient = getThriftVendorClient();
             ComponentService.Iface componentClient = getThriftComponentClient();
-            List<Release> releases = componentClient.getReleasesFromVendorId(vendorId, sw360User);
+            Set<Release> releases = CommonUtils.nullToEmptySet(componentClient.getReleasesByVendorId(vendorId));
 
-            if (releases.stream().anyMatch(release -> !release.getPermissions().get(RequestedAction.WRITE))) {
+            if (releases.stream().anyMatch(release -> !PermissionUtils.makePermission(release, sw360User)
+                    .isActionAllowed(RequestedAction.WRITE))) {
                 throw new AccessDeniedException("You do not have permission to delete vendor with id " + vendorId);
             }
 
