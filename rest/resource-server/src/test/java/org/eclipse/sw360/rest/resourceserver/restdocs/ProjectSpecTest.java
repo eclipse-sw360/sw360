@@ -2077,12 +2077,22 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_update_project() throws Exception {
         project.setClearingState(ProjectClearingState.OPEN);
-        Project updateProject = new Project();
-        updateProject.setName("updated project");
-        updateProject.setDescription("Project description updated");
-        updateProject.setVersion("1.0");
-        updateProject.setState(ProjectState.PHASE_OUT);
-        updateProject.setPhaseOutSince("2020-06-24");
+        Map<String, Object> updateProject = new HashMap<>();
+        updateProject.put("name", "updated project");
+        updateProject.put("type", "project");
+        updateProject.put("description", "Project description updated");
+        updateProject.put("version", "1.0");
+        updateProject.put("visibility", Visibility.EVERYONE.toString());
+        updateProject.put("projectType", ProjectType.PRODUCT.toString());
+        updateProject.put("securityResponsibles", new HashSet<>(Arrays.asList("securityresponsible1@sw360.org")));
+        updateProject.put("enableSvm", true);
+        updateProject.put("considerReleasesFromExternalList", false);
+        updateProject.put("state", ProjectState.PHASE_OUT.toString());
+        updateProject.put("phaseOutSince", "2020-06-24");
+        updateProject.put("enableVulnerabilitiesDisplay", true);
+        Map<String, ProjectProjectRelationship> linkedProjects = new HashMap<>();
+        linkedProjects.put("376570", new ProjectProjectRelationship(ProjectRelationship.CONTAINED).setEnableSvm(true));
+        updateProject.put("linkedProjects", linkedProjects);
         this.mockMvc
                 .perform(patch("/api/projects/"+project.getId()).contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(updateProject))
@@ -2104,7 +2114,11 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                         fieldWithPath("considerReleasesFromExternalList").description("Consider list of releases from existing external list"),
                         fieldWithPath("state").description("The project active status, possible values are: " + Arrays.asList(ProjectState.values())),
                         fieldWithPath("phaseOutSince").description("The project phase-out date"),
-                        fieldWithPath("enableVulnerabilitiesDisplay").description("Displaying vulnerabilities flag.")),
+                        fieldWithPath("enableVulnerabilitiesDisplay").description("Displaying vulnerabilities flag."),
+                        subsectionWithPath("linkedProjects")
+                                .description("The `linked project id` - metadata of linked projects (`enableSvm` - whether linked projects will be part of SVM, " +
+                                        "`projectRelationship` - relationship between linked project and the project. Possible values: " +
+                                        Arrays.asList(ProjectRelationship.values()))),
                 responseFields(
                         fieldWithPath("id").description("The project id"),
                         fieldWithPath("name").description("The name of the project"),
