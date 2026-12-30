@@ -146,6 +146,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.Map.Entry;
@@ -1891,7 +1893,12 @@ public class ProjectController implements RepresentationModelProcessor<Repositor
                 externalIds, fileName, excludeReleaseVersion);
         byte[] byteContent = licenseInfoFile.bufferForGeneratedOutput().array();
         response.setContentType(outputFormatInfo.getMimeType());
-        response.setHeader("Content-Disposition", String.format("attachment; filename=\"%s\"", filename));
+        String asciiName = filename.replaceAll("[^\\x20-\\x7E]", "_");
+        String encodedName = URLEncoder.encode(filename, StandardCharsets.UTF_8)
+                .replace("+", "%20");
+
+        response.setHeader("Content-Disposition",
+                "attachment; filename=\"" + asciiName + "\"; filename*=UTF-8''" + encodedName);
         FileCopyUtils.copy(byteContent, response.getOutputStream());
     }
 
