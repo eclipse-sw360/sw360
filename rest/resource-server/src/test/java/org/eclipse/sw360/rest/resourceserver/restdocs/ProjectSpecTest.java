@@ -2420,6 +2420,22 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                                 parameterWithName("externalIds").description("The external Ids of the project")
                                 )));
     }
+    @Test
+    public void should_encode_unicode_license_info_filename() throws Exception {
+        project.setName("Gridscale™");
+
+        this.mockMvc.perform(get("/api/projects/" + project.getId() + "/licenseinfo")
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .param("generatorClassName", "XhtmlGenerator")
+                        .param("variant", "DISCLOSURE"))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .header().string("Content-Disposition",
+                                Matchers.allOf(
+                                        Matchers.containsString("filename=\"LicenseInfo-Gridscale_"),
+                                        Matchers.containsString("filename*=UTF-8''LicenseInfo-Gridscale%E2%84%A2")
+                                )));
+    }
 
     @Test
     public void should_document_get_download_license_info_without_release_version() throws Exception {
