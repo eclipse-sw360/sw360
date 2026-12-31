@@ -100,7 +100,7 @@ requirements
 
 * Base build requirements
   * Java 21
-  * Maven 3.8.7
+  * Maven 3.9.0 or newer
   * pre-commit
   * thrift 0.20.0 runtime
   * Python environment ( to [pre-commit](https://pre-commit.com/) ) - SW360 use Eclipse formatting rules
@@ -120,7 +120,7 @@ Then run the current build script:
 Before building SW360 locally, make sure the following tools are installed:
 
 - Java 21
-- Maven 3.8.7 or newer
+- Maven 3.9.0 or newer
 - Git
 - Docker
 - Python
