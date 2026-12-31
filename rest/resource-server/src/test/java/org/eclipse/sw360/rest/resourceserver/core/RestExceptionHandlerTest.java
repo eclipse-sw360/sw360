@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotWritableException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.io.IOException;
 
@@ -22,6 +23,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class RestExceptionHandlerTest {
 
     private final RestExceptionHandler restExceptionHandler = new RestExceptionHandler();
+
+    @Test
+    public void handleMaxUploadSizeExceeded_returnsContentTooLarge() {
+        ResponseEntity<RestExceptionHandler.ErrorMessage> response =
+                restExceptionHandler.handleMaxUploadSizeExceeded(new MaxUploadSizeExceededException(-1));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONTENT_TOO_LARGE);
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().getStatus()).isEqualTo(413);
+    }
 
     @Test
     public void isClientAbortException_returnsTrue_forNestedBrokenPipe() {

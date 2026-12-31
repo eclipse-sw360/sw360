@@ -232,7 +232,17 @@ include::{snippets}/should_document_update_release_attachment_info/http-response
 [[resources-release-attachment-upload]]
 ==== Upload attachment to release
 
-A `POST` request is used to upload attachment to release
+A `POST` request uploads an attachment to a release.
+
+The REST server defaults to `500MB` per file and `600MB` for the entire
+multipart request. If the request reaches Spring MVC and exceeds either limit,
+the REST API returns HTTP `413 Content Too Large`.
+
+Administrators can adjust `spring.servlet.multipart.max-file-size` and
+`spring.servlet.multipart.max-request-size` in the REST server's application
+configuration. Allow room for the attachment metadata and multipart overhead
+in the request limit. If a reverse proxy or gateway is in front of SW360,
+check its request limits and logs separately when troubleshooting a `502`.
 
 [red]#Request structure#
 |===
