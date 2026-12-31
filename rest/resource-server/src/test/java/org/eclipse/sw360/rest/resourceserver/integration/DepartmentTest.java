@@ -273,7 +273,7 @@ public class DepartmentTest extends TestIntegrationBase {
     }
 
     @Test
-    public void should_get_members_emails_without_department_param() throws IOException {
+    public void should_get_members_emails_without_department_param() throws IOException, TException {
         given(departmentServiceMock.getSecondaryDepartmentMembers()).willReturn(Map.of("DEP1", List.of("a@b.com")));
 
         HttpHeaders headers = getHeaders(port);
@@ -290,7 +290,7 @@ public class DepartmentTest extends TestIntegrationBase {
     }
 
     @Test
-    public void should_get_members_emails_with_department_param() throws IOException {
+    public void should_get_members_emails_with_department_param() throws IOException, TException {
         given(departmentServiceMock.getMemberEmailsBySecondaryDepartmentName(anyString()))
                 .willReturn(Map.of("DEV", List.of("x@y.com", "z@y.com")));
 
@@ -306,6 +306,46 @@ public class DepartmentTest extends TestIntegrationBase {
         assertEquals(HttpStatus.OK, response.getStatusCode());
         assertTrue(response.getBody().contains("DEV"));
         assertTrue(response.getBody().contains("x@y.com"));
+    }
+
+    @Test
+    public void should_handle_get_members_emails_by_department_texception() throws IOException, TException {
+        given(departmentServiceMock.getMemberEmailsBySecondaryDepartmentName(anyString()))
+                .willThrow(new TException("thrift issue"));
+
+        HttpHeaders headers = getHeaders(port);
+        HttpEntity<Void> request = new HttpEntity<>(headers);
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/departments/members?departmentName=DEV",
+                HttpMethod.GET,
+                request,
+                String.class
+        );
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        JsonNode json = new ObjectMapper().readTree(response.getBody());
+        assertTrue(json.has("status"));
+        assertTrue(json.has("error"));
+    }
+
+    @Test
+    public void should_handle_get_secondary_department_members_texception() throws IOException, TException {
+        given(departmentServiceMock.getSecondaryDepartmentMembers())
+                .willThrow(new TException("thrift issue"));
+
+        HttpHeaders headers = getHeaders(port);
+        HttpEntity<Void> request = new HttpEntity<>(headers);
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/departments/members",
+                HttpMethod.GET,
+                request,
+                String.class
+        );
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
+        JsonNode json = new ObjectMapper().readTree(response.getBody());
+        assertTrue(json.has("status"));
+        assertTrue(json.has("error"));
     }
 
     @Test

@@ -232,7 +232,7 @@ public class DepartmentController implements RepresentationModelProcessor<Reposi
     @GetMapping(value = DEPARTMENT_URL + "/members")
     public ResponseEntity<Map<String, List<String>>> getMembersEmailsOfSecondaryDepartments(
             @Parameter(description = "departmentName") @RequestParam(value = "departmentName", required = false) String departmentName
-    ) {
+    ) throws TException {
         if (CommonUtils.isNotNullEmptyOrWhitespace(departmentName)) {
             return new ResponseEntity<>(departmentService.getMemberEmailsBySecondaryDepartmentName(departmentName), HttpStatus.OK);
         }
