@@ -791,22 +791,37 @@ public class ReleaseTest extends TestIntegrationBase {
         // This exceeds the file limit while leaving room for the multipart overhead.
         ResponseEntity<String> response = uploadReleaseAttachment(new byte[20 * 1024]);
 
+        assertUploadRejectedAsTooLarge(response);
+    }
+
+    @Test
+    public void should_reject_release_attachment_request_over_total_limit() throws IOException, TException {
+        // Each part fits within 16 KiB, but the three file parts alone exceed 32 KiB.
+        byte[] file = new byte[12 * 1024];
+        ResponseEntity<String> response = uploadReleaseAttachment(file, file, file);
+
+        assertUploadRejectedAsTooLarge(response);
+    }
+
+    private void assertUploadRejectedAsTooLarge(ResponseEntity<String> response) throws IOException, TException {
         assertEquals(HttpStatus.CONTENT_TOO_LARGE, response.getStatusCode());
         assertEquals(413, new ObjectMapper().readTree(response.getBody()).path("status").asInt());
         then(this.attachmentServiceMock).should(never()).uploadAttachment(any(), any(), any());
     }
 
-    private ResponseEntity<String> uploadReleaseAttachment(byte[] contents) throws IOException {
+    private ResponseEntity<String> uploadReleaseAttachment(byte[]... files) throws IOException {
         HttpHeaders headers = getHeaders(port);
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
 
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        body.add("file", new ByteArrayResource(contents) {
-            @Override
-            public String getFilename() {
-                return "test.jar";
-            }
-        });
+        for (byte[] contents : files) {
+            body.add("file", new ByteArrayResource(contents) {
+                @Override
+                public String getFilename() {
+                    return "test.jar";
+                }
+            });
+        }
 
         Map<String, Object> attachmentInfo = new HashMap<>();
         attachmentInfo.put("filename", "test.jar");
