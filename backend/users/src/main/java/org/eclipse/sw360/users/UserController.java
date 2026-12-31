@@ -26,7 +26,6 @@ import org.eclipse.sw360.datahandler.services.users.UserDeleteRequest;
 import org.eclipse.sw360.datahandler.services.users.UserEmailExternalIdRequest;
 import org.eclipse.sw360.datahandler.services.users.UserGroup;
 import org.eclipse.sw360.datahandler.services.users.UserSearchFilterRequest;
-import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -49,7 +48,7 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    public User getUser(@PathVariable String id) throws SW360Exception {
+    public User getUser(@PathVariable String id) throws TException {
         return UserRestMapper.fromThriftUser(userHandler.getUser(id));
     }
 
@@ -222,7 +221,7 @@ public class UserController {
     }
 
     @GetMapping("/log-files/{fileName}/content")
-    public List<String> getLogFileContentByName(@PathVariable String fileName) throws SW360Exception {
+    public List<String> getLogFileContentByName(@PathVariable String fileName) throws TException {
         return userHandler.getLogFileContentByName(fileName);
     }
 
