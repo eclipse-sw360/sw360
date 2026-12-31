@@ -238,11 +238,24 @@ The REST server defaults to `500MB` per file and `600MB` for the entire
 multipart request. If the request reaches Spring MVC and exceeds either limit,
 the REST API returns HTTP `413 Content Too Large`.
 
-Administrators can adjust `spring.servlet.multipart.max-file-size` and
-`spring.servlet.multipart.max-request-size` in the REST server's application
-configuration. Allow room for the attachment metadata and multipart overhead
-in the request limit. If a reverse proxy or gateway is in front of SW360,
-check its request limits and logs separately when troubleshooting a `502`.
+To allow larger uploads, set both limits in the REST server's external
+`application.yml` (normally `/etc/sw360/rest/application.yml`) and restart
+the REST server. For example, the following settings allow a 700 MiB file
+through multipart parsing and leave room for metadata and multipart overhead:
+
+[source,yaml]
+----
+spring:
+  servlet:
+    multipart:
+      max-file-size: 700MB
+      max-request-size: 750MB
+----
+
+In containers that generate this file at startup, apply the override through
+the deployment configuration so it survives a restart. The reverse proxy and
+attachment storage can impose their own limits. If the upload returns `502`,
+compare the response from the REST server directly and check the gateway logs.
 
 [red]#Request structure#
 |===
