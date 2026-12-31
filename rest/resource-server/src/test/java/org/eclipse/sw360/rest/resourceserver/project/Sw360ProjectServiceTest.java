@@ -18,6 +18,7 @@ import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentUsage;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentService;
 import org.eclipse.sw360.datahandler.thrift.attachments.LicenseInfoUsage;
+import org.eclipse.sw360.datahandler.thrift.attachments.ManuallySetUsage;
 import org.eclipse.sw360.datahandler.thrift.attachments.SourcePackageUsage;
 import org.eclipse.sw360.datahandler.thrift.attachments.UsageData;
 import org.eclipse.sw360.datahandler.thrift.components.Release;
@@ -27,6 +28,7 @@ import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -39,6 +41,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -341,6 +347,107 @@ public class Sw360ProjectServiceTest {
 
         assertEquals(List.of(validUsage), usages);
         assertEquals(3, warnings.size());
+    }
+
+    @Test
+    public void should_copy_attachment_usages_to_duplicated_project() throws TException {
+        AttachmentUsage sourcePackage = storedUsage("r1", "sources",
+                UsageData.sourcePackage(new SourcePackageUsage()));
+        AttachmentUsage manuallySet = storedUsage("r1", "manual",
+                UsageData.manuallySet(new ManuallySetUsage()));
+
+        List<AttachmentUsage> copied = copyUsagesToDuplicate(List.of(sourcePackage, manuallySet), Set.of("r1"));
+
+        assertEquals(List.of(
+                new AttachmentUsage(Source.releaseId("r1"), "sources", Source.projectId("duplicate"))
+                        .setUsageData(UsageData.sourcePackage(new SourcePackageUsage())),
+                new AttachmentUsage(Source.releaseId("r1"), "manual", Source.projectId("duplicate"))
+                        .setUsageData(UsageData.manuallySet(new ManuallySetUsage()))), copied);
+    }
+
+    @Test
+    public void should_point_license_info_project_path_to_duplicated_project() throws TException {
+        AttachmentUsage direct = storedUsage("r1", "cli", UsageData.licenseInfo(
+                new LicenseInfoUsage(Set.of("MIT")).setProjectPath("original").setIncludeConcludedLicense(false)));
+        AttachmentUsage viaSubProject = storedUsage("r2", "cli", UsageData.licenseInfo(
+                new LicenseInfoUsage(Set.of()).setProjectPath("original:sub")));
+        AttachmentUsage withoutPath = storedUsage("r1", "legacy", UsageData.licenseInfo(
+                new LicenseInfoUsage(Set.of())));
+
+        List<AttachmentUsage> copied = copyUsagesToDuplicate(
+                List.of(direct, viaSubProject, withoutPath), Set.of("r1", "r2"));
+
+        assertEquals(List.of(
+                UsageData.licenseInfo(new LicenseInfoUsage(Set.of("MIT"))
+                        .setProjectPath("duplicate").setIncludeConcludedLicense(false)),
+                UsageData.licenseInfo(new LicenseInfoUsage(Set.of()).setProjectPath("duplicate:sub")),
+                UsageData.licenseInfo(new LicenseInfoUsage(Set.of()))),
+                copied.stream().map(AttachmentUsage::getUsageData).toList());
+    }
+
+    @Test
+    public void should_only_replace_whole_project_ids_in_license_info_project_path() throws TException {
+        AttachmentUsage viaSimilarId = storedUsage("r1", "cli", UsageData.licenseInfo(
+                new LicenseInfoUsage(Set.of()).setProjectPath("original:original10")));
+
+        List<AttachmentUsage> copied = copyUsagesToDuplicate(List.of(viaSimilarId), Set.of("r1"));
+
+        assertEquals(List.of("duplicate:original10"), copied.stream()
+                .map(usage -> usage.getUsageData().getLicenseInfo().getProjectPath()).toList());
+    }
+
+    @Test
+    public void should_skip_usages_without_owner_when_copying() throws TException {
+        AttachmentUsage kept = storedUsage("r1", "sources", UsageData.sourcePackage(new SourcePackageUsage()));
+        AttachmentUsage withoutOwner = kept.deepCopy();
+        withoutOwner.unsetOwner();
+
+        List<AttachmentUsage> copied = copyUsagesToDuplicate(List.of(withoutOwner, kept), Set.of("r1"));
+
+        assertEquals(List.of(Source.releaseId("r1")), copied.stream().map(AttachmentUsage::getOwner).toList());
+    }
+
+    @Test
+    public void should_not_copy_usages_of_releases_missing_from_duplicated_project() throws TException {
+        AttachmentUsage kept = storedUsage("r1", "sources", UsageData.sourcePackage(new SourcePackageUsage()));
+        AttachmentUsage unlinked = storedUsage("r2", "sources", UsageData.sourcePackage(new SourcePackageUsage()));
+
+        List<AttachmentUsage> copied = copyUsagesToDuplicate(List.of(kept, unlinked), Set.of("r1"));
+
+        assertEquals(List.of(Source.releaseId("r1")), copied.stream().map(AttachmentUsage::getOwner).toList());
+    }
+
+    @Test
+    public void should_not_save_usages_when_duplicated_project_has_none_to_copy() throws TException {
+        AttachmentUsage unlinked = storedUsage("r2", "sources", UsageData.sourcePackage(new SourcePackageUsage()));
+
+        assertTrue(copyUsagesToDuplicate(List.of(), Set.of("r1")).isEmpty());
+        assertTrue(copyUsagesToDuplicate(List.of(unlinked), Set.of("r1")).isEmpty());
+    }
+
+    /** Copies the usages of project "original" to "duplicate" and returns what is sent to the attachment service. */
+    private List<AttachmentUsage> copyUsagesToDuplicate(List<AttachmentUsage> originalUsages,
+            Set<String> releaseIdsOfDuplicate) throws TException {
+        User user = new User().setEmail("user@example.org");
+        List<AttachmentUsage> saved = new ArrayList<>();
+        AttachmentService.Iface client = mock(AttachmentService.Iface.class);
+        when(client.getUsedAttachments(Source.projectId("original"), null)).thenReturn(originalUsages);
+        doAnswer(invocation -> {
+            List<AttachmentUsage> usages = invocation.getArgument(1);
+            assertFalse(usages.isEmpty(), "The attachment service must not be called without usages");
+            return saved.addAll(usages);
+        }).when(client).replaceAttachmentUsages(eq(Source.projectId("duplicate")), any());
+        doReturn(releaseIdsOfDuplicate).when(projectService).getReleaseIds("duplicate", user, true);
+        try (MockedStatic<ThriftClients> clients = mockStatic(ThriftClients.class)) {
+            clients.when(ThriftClients::makeAttachmentClient).thenReturn(client);
+            projectService.copyAttachmentUsages("original", "duplicate", user);
+        }
+        return saved;
+    }
+
+    private AttachmentUsage storedUsage(String releaseId, String attachmentContentId, UsageData usageData) {
+        return new AttachmentUsage(Source.releaseId(releaseId), attachmentContentId, Source.projectId("original"))
+                .setId("usage-" + releaseId + attachmentContentId).setRevision("1-abc").setUsageData(usageData);
     }
 
     private AttachmentUsage sourcePackageUsage(String releaseId, String attachmentContentId) {

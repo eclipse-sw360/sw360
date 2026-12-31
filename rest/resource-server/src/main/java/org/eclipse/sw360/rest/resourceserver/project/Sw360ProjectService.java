@@ -88,6 +88,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.concurrent.ConcurrentHashMap;
@@ -473,6 +474,43 @@ public class Sw360ProjectService implements AwareOfRestServices<Project> {
     public void makeAttachmentUsages(List<AttachmentUsage> usagesToCreate) throws TException {
         AttachmentService.Iface attachmentClient = ThriftClients.makeAttachmentClient();
         attachmentClient.makeAttachmentUsages(usagesToCreate);
+    }
+
+    /**
+     * Copy the attachment usages of a project to its duplicate. Usages of releases that the duplicate does not
+     * contain, either directly or through its linked projects, are skipped.
+     *
+     * @param sourceProjectId Id of the project that was duplicated
+     * @param targetProjectId Id of the duplicate
+     * @param user            User duplicating the project
+     * @throws TException If the usages cannot be read or saved
+     */
+    public void copyAttachmentUsages(String sourceProjectId, String targetProjectId, User user) throws TException {
+        Source target = Source.projectId(targetProjectId);
+        Set<String> targetReleaseIds = getReleaseIds(targetProjectId, user, true);
+        List<AttachmentUsage> usages = getUsedAttachments(Source.projectId(sourceProjectId), null).stream()
+                .filter(usage -> usage.isSetOwner() && usage.getOwner().isSetReleaseId()
+                        && targetReleaseIds.contains(usage.getOwner().getReleaseId()))
+                .toList();
+        if (usages.isEmpty()) {
+            return;
+        }
+
+        for (AttachmentUsage usage : usages) {
+            usage.unsetId();
+            usage.unsetRevision();
+            usage.setUsedBy(target);
+            if (usage.isSetUsageData() && usage.getUsageData().isSetLicenseInfo()
+                    && usage.getUsageData().getLicenseInfo().isSetProjectPath()) {
+                LicenseInfoUsage licenseInfo = usage.getUsageData().getLicenseInfo();
+                licenseInfo.setProjectPath(Arrays.stream(licenseInfo.getProjectPath().split(":"))
+                        .map(projectId -> projectId.equals(sourceProjectId) ? targetProjectId : projectId)
+                        .collect(Collectors.joining(":")));
+            }
+        }
+        // Creating the duplicate may already have added usages inherited from its linked projects. Replace them,
+        // otherwise they would exist twice.
+        ThriftClients.makeAttachmentClient().replaceAttachmentUsages(target, usages);
     }
 
     public List<AttachmentUsage> getUsedAttachments(Source usedBy, Object object) throws TException {

@@ -2029,6 +2029,34 @@ public class ProjectTest extends TestIntegrationBase {
     }
 
     @Test
+    public void should_copy_attachment_usages_when_duplicating_project() throws Exception {
+        checkAttachmentUsagesAreCopied("/api/projects/duplicate/");
+    }
+
+    @Test
+    public void should_copy_attachment_usages_when_duplicating_project_with_dependency_network() throws Exception {
+        assumeTrue(SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP,
+                "Requires enable.flexible.project.release.relationship=true");
+        checkAttachmentUsagesAreCopied("/api/projects/network/duplicate/");
+    }
+
+    private void checkAttachmentUsagesAreCopied(String duplicateUrl) throws Exception {
+        String originalId = project1.getId();
+        Project duplicate = new Project("Duplicate").setId("duplicate-id").setVersion("2.0")
+                .setCreatedBy("admin@sw360.org");
+        given(projectServiceMock.createProject(any(), any())).willReturn(duplicate);
+        HttpHeaders headers = getHeaders(port);
+        headers.setContentType(MediaType.APPLICATION_JSON);
+
+        ResponseEntity<String> response = new TestRestTemplate().exchange(
+                "http://localhost:" + port + duplicateUrl + originalId, HttpMethod.POST,
+                new HttpEntity<>(Map.of("name", "Duplicate", "version", "2.0"), headers), String.class);
+
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        verify(projectServiceMock).copyAttachmentUsages(eq(originalId), eq("duplicate-id"), any());
+    }
+
+    @Test
     public void should_preserve_path_specific_attachment_usages() throws Exception {
         UsageData firstPath = UsageData.licenseInfo(new LicenseInfoUsage(Set.of("MIT"))
                 .setProjectPath("p001:child1").setIncludeConcludedLicense(false));
