@@ -8,6 +8,10 @@ import java.net.URI;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublisher;
 import java.net.http.HttpRequest.BodyPublishers;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -46,6 +50,10 @@ class NewRequestBuilderImpl implements RequestBuilder {
      */
     private BodyPublisher body;
 
+    private final List<BodyPublisher> multipartPublishers = new ArrayList<>();
+
+    private String multipartBoundary;
+
     /**
      * Creates a new instance of {@code NewRequestBuilderImpl} to build a new
      * request.
@@ -78,6 +86,9 @@ class NewRequestBuilderImpl implements RequestBuilder {
 
     @Override
     public RequestBuilder body(Consumer<RequestBodyBuilder> bodyProducer) {
+        if (!multipartPublishers.isEmpty()) {
+            throw new IllegalStateException("A normal body cannot be added to a multipart request");
+        }
         if (getBody() != null) {
             throw new IllegalStateException("A request can only have a single body");
         }
@@ -96,7 +107,31 @@ class NewRequestBuilderImpl implements RequestBuilder {
 
         NewRequestBodyBuilderImpl bodyBuilder = new NewRequestBodyBuilderImpl(mapper);
         partProducer.accept(bodyBuilder);
+        BodyPublisher partBody = bodyBuilder.getBody();
+        StringBuilder headers = new StringBuilder("Content-Disposition: form-data; name=");
+        headers.append(quotePartParameter(Objects.requireNonNull(name, "part name")));
+        if (bodyBuilder.getFileName() != null) {
+            headers.append("; filename=").append(quotePartParameter(bodyBuilder.getFileName()));
+        }
+        String mediaType = bodyBuilder.getMediaType();
+        if (mediaType != null) {
+            if (mediaType.chars().anyMatch(c -> c < 32 || c == 127)) {
+                throw new IllegalArgumentException("Invalid multipart content type");
+            }
+            headers.append("\r\nContent-Type: ").append(mediaType);
+        }
+        if (multipartBoundary == null) {
+            multipartBoundary = UUID.randomUUID().toString();
+        }
+        multipartPublishers.add(BodyPublishers.ofString("--" + multipartBoundary + "\r\n" + headers + "\r\n\r\n"));
+        multipartPublishers.add(partBody);
+        multipartPublishers.add(BodyPublishers.ofString("\r\n"));
         return this;
+    }
+
+    private static String quotePartParameter(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "%22")
+                .replace("\r", "%0D").replace("\n", "%0A") + "\"";
     }
 
     /**
@@ -105,7 +140,15 @@ class NewRequestBuilderImpl implements RequestBuilder {
      * @return the request constructed by this builder
      */
     public HttpRequest build() {
-        BodyPublisher requestBody = (getBody() != null) ? getBody() : BodyPublishers.noBody();
+        BodyPublisher requestBody;
+        if (multipartPublishers.isEmpty()) {
+            requestBody = (getBody() != null) ? getBody() : BodyPublishers.noBody();
+        } else {
+            requestBuilder.setHeader("Content-Type", "multipart/form-data; boundary=" + multipartBoundary);
+            List<BodyPublisher> publishers = new ArrayList<>(multipartPublishers);
+            publishers.add(BodyPublishers.ofString("--" + multipartBoundary + "--\r\n"));
+            requestBody = BodyPublishers.concat(publishers.toArray(BodyPublisher[]::new));
+        }
         return requestBuilder.method(httpMethod, requestBody).build();
     }
 

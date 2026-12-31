@@ -41,6 +41,8 @@ class NewRequestBodyBuilderImpl implements RequestBodyBuilder {
      */
     private String fileName;
 
+    private String mediaType;
+
     /**
      * Creates a new {@code RequestBodyBuilderImpl} object and initializes it
      * with the JSON object mapper.
@@ -54,13 +56,13 @@ class NewRequestBodyBuilderImpl implements RequestBodyBuilder {
 
     @Override
     public void string(String str, String mediaType) {
-        initBody(BodyPublishers.ofString(str));
+        initBody(BodyPublishers.ofString(str), mediaType);
     }
 
     @Override
     public void file(Path path, String mediaType) {
         try {
-            initBody(BodyPublishers.ofFile(path));
+            initBody(BodyPublishers.ofFile(path), mediaType);
             Path fileNamePath = path.getFileName();
             fileName = (fileNamePath != null) ? fileNamePath.toString() : null;
         } catch (IOException e) {
@@ -103,18 +105,24 @@ class NewRequestBodyBuilderImpl implements RequestBodyBuilder {
         return fileName;
     }
 
+    public String getMediaType() {
+        return mediaType;
+    }
+
     /**
      * Initializes the body created by this builder. Throws an exception if a
      * body has already been defined.
      *
      * @param b the new request body
+     * @param mediaType the media type of the request body
      * @throws IllegalStateException if there is already a body
      */
-    private void initBody(BodyPublisher b) {
+    private void initBody(BodyPublisher b, String mediaType) {
         if (body != null) {
             throw new IllegalStateException("Multiple body definitions. Only a single request body can " +
                     "be defined using a RequestBodyBuilder.");
         }
         body = b;
+        this.mediaType = mediaType;
     }
 }
