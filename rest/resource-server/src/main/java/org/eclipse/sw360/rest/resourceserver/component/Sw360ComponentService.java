@@ -400,17 +400,16 @@ public class Sw360ComponentService implements AwareOfRestServices<Component> {
     public RequestStatus splitComponents(Component srcComponent, Component targetComponent, User sw360User) throws TException {
         ComponentService.Iface sw360ComponentClient = getThriftComponentClient();
 
-        boolean found = false;
         try {
-            if (sw360ComponentClient.getComponentById(srcComponent.getId(), sw360User) != null
-                    && sw360ComponentClient.getComponentById(targetComponent.getId(), sw360User) != null) {
-                found = true;
+            if (sw360ComponentClient.getComponentById(srcComponent.getId(), sw360User) == null
+                    || sw360ComponentClient.getComponentById(targetComponent.getId(), sw360User) == null) {
+                throw new ResourceNotFoundException("Source or target component not found");
             }
-        } catch (TException ignored) {
-        }
-
-        if (!found) {
-            throw new ResourceNotFoundException("Source or target component not found");
+        } catch (SW360Exception e) {
+            if (e.getErrorCode() == 404) {
+                throw new ResourceNotFoundException("Source or target component not found");
+            }
+            throw e;
         }
 
         RequestStatus requestStatus = sw360ComponentClient.splitComponent(srcComponent, targetComponent, sw360User);
