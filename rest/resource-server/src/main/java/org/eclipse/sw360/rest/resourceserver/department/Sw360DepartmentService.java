@@ -152,24 +152,24 @@ public class Sw360DepartmentService {
         }
     }
 
-    public Map<String, List<String>> getSecondaryDepartmentMembers() {
+    public Map<String, List<String>> getSecondaryDepartmentMembers() throws TException {
         try {
             UserService.Iface userClient = getUserClient();
             return userClient.getSecondaryDepartmentMemberEmails();
         } catch (TException e) {
-            log.error(e.getMessage());
-            return Collections.emptyMap();
+            log.error("Failed to fetch secondary department members", e);
+            throw e;
         }
     }
 
-    public Map<String, List<String>> getMemberEmailsBySecondaryDepartmentName(String departmentName) {
+    public Map<String, List<String>> getMemberEmailsBySecondaryDepartmentName(String departmentName) throws TException {
         try {
             UserService.Iface userClient = getUserClient();
             List<String> memberEmails = List.copyOf(userClient.getMemberEmailsBySecondaryDepartmentName(departmentName));
             return Map.of(departmentName, memberEmails);
         } catch (TException e) {
-            log.error(e.getMessage());
-            return Map.of(departmentName, Collections.emptyList());
+            log.error("Failed to fetch member emails for department {}", departmentName, e);
+            throw e;
         }
     }
 
@@ -186,9 +186,9 @@ public class Sw360DepartmentService {
     }
 
     private void deleteMembersFromDepartment(String departmentName, List<String> removedMemberEmails) throws TException {
-        List<User> addedMembers = getUsersByEmails(removedMemberEmails);
+        List<User> removedMember = getUsersByEmails(removedMemberEmails);
         UserService.Iface userClient = getUserClient();
-        userClient.deleteSecondaryDepartmentFromListUser(addedMembers, departmentName);
+        userClient.deleteSecondaryDepartmentFromListUser(removedMember, departmentName);
     }
 
     private void addMembersToDepartment(String departmentName, List<String> addedMemberEmails) throws TException {
@@ -197,12 +197,13 @@ public class Sw360DepartmentService {
         userClient.updateDepartmentToListUser(addedMembers, departmentName);
     }
 
-    private List<User> getUsersByEmails(List<String> emails) {
+    private List<User> getUsersByEmails(List<String> emails) throws TException {
         try {
             UserService.Iface userClient = getUserClient();
             return userClient.getAllUserByEmails(emails);
         } catch (TException exception) {
-            return Collections.emptyList();
+            log.error("Failed to fetch users by email", exception);
+            throw exception;
         }
     }
 }
