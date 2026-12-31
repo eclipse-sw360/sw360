@@ -232,7 +232,42 @@ include::{snippets}/should_document_update_release_attachment_info/http-response
 [[resources-release-attachment-upload]]
 ==== Upload attachment to release
 
-A `POST` request is used to upload attachment to release
+A `POST` request uploads an attachment to a release.
+
+The REST server defaults to `500MB` per file and `600MB` for the entire
+multipart request. If the request reaches Spring MVC and exceeds either limit,
+the REST API returns HTTP `413 Content Too Large`.
+
+To allow larger uploads, set both limits in the REST server's external
+`application.yml` (normally `/etc/sw360/rest/application.yml`) and restart
+the REST server. For example, the following settings allow a 700 MiB file
+through multipart parsing and leave room for metadata and multipart overhead:
+
+[source,yaml]
+----
+spring:
+  servlet:
+    multipart:
+      max-file-size: 700MB
+      max-request-size: 750MB
+----
+
+For the SW360 container, set `SPRING_SERVLET_MULTIPART_MAXFILESIZE=700MB` and
+`SPRING_SERVLET_MULTIPART_MAXREQUESTSIZE=750MB` in the deployment environment
+and recreate the backend container. The image generates its REST configuration
+at startup.
+
+The https://github.com/eclipse-sw360/sw360-frontend/blob/main/config/nginx/rev_proxy.template[SW360 Nginx template]
+sets `client_max_body_size 500M`. For the example above, set this directive
+to `750M` for the server that handles `/resource`, then reload Nginx. The
+proxy limit applies to the entire multipart request, including metadata.
+
+If an upload returns `413`, check the proxy access log for an upstream
+response. Nginx can reject the body before forwarding it, while SW360 returns
+a JSON error when its multipart limit is exceeded. If the proxy returns
+`502`, compare with a direct request to the REST server and check both logs
+for an upstream connection failure. Attachment storage may impose a separate
+limit.
 
 [red]#Request structure#
 |===
