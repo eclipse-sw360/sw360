@@ -2997,42 +2997,45 @@ public class ComponentDatabaseHandler extends AttachmentAwareDatabaseHandler {
                 String fileType = getFileType(attachmentContent.getFilename());
                 final String ext = "." + fileType;
                 final File sourceFile = DatabaseHandlerUtil.saveAsTempFile(inputStream, attachmentContentId, ext);
-
-                ImportBomRequestPreparation importBomRequestPreparation = spdxBOMImporter.prepareImportSpdxBOMAsRelease(sourceFile);
-                if (RequestStatus.SUCCESS.equals(importBomRequestPreparation.getRequestStatus())) {
-                    List<String> componentsName = getComponentsName(importBomRequestPreparation.getComponentsName());
-                    Map<String, String> releasesName = getReleasesName(importBomRequestPreparation.getReleasesName());
-                    isDuplicateRelease(releasesName);
-                    isDuplicateComponent(componentsName,true);
-                    if (listComponentName.size() == 0 && mapReleaseName.size() == 0){
-                        importBomRequestPreparation.setIsComponentDuplicate(true);
-                        importBomRequestPreparation.setIsReleaseDuplicate(true);
-                    }
-                    else {
-                        String componentName = "";
-                        String releaseName = "";
-                        if (listComponentName.isEmpty()){
-                            componentName = NO_COMPONENT;
-                        } else {
-                            componentName = listComponentName.stream().collect(Collectors.joining(" , "));
+                try {
+                    ImportBomRequestPreparation importBomRequestPreparation = spdxBOMImporter.prepareImportSpdxBOMAsRelease(sourceFile);
+                    if (RequestStatus.SUCCESS.equals(importBomRequestPreparation.getRequestStatus())) {
+                        List<String> componentsName = getComponentsName(importBomRequestPreparation.getComponentsName());
+                        Map<String, String> releasesName = getReleasesName(importBomRequestPreparation.getReleasesName());
+                        isDuplicateRelease(releasesName);
+                        isDuplicateComponent(componentsName,true);
+                        if (listComponentName.size() == 0 && mapReleaseName.size() == 0){
+                            importBomRequestPreparation.setIsComponentDuplicate(true);
+                            importBomRequestPreparation.setIsReleaseDuplicate(true);
                         }
-                        if (mapReleaseName.isEmpty()){
-                            releaseName = NO_RELEASE;
-                        } else {
-                            releaseName = mapReleaseName.keySet().stream().map(key -> key + " " + mapReleaseName.get(key)).collect(Collectors.joining(" , "));
+                        else {
+                            String componentName = "";
+                            String releaseName = "";
+                            if (listComponentName.isEmpty()){
+                                componentName = NO_COMPONENT;
+                            } else {
+                                componentName = listComponentName.stream().collect(Collectors.joining(" , "));
+                            }
+                            if (mapReleaseName.isEmpty()){
+                                releaseName = NO_RELEASE;
+                            } else {
+                                releaseName = mapReleaseName.keySet().stream().map(key -> key + " " + mapReleaseName.get(key)).collect(Collectors.joining(" , "));
+                            }
+                            listComponentName.clear();
+                            mapReleaseName.clear();
+                            importBomRequestPreparation.setComponentsName(componentName);
+                            importBomRequestPreparation.setReleasesName(releaseName);
+                            importBomRequestPreparation.setIsComponentDuplicate(false);
+                            importBomRequestPreparation.setIsReleaseDuplicate(false);
                         }
-                        listComponentName.clear();
-                        mapReleaseName.clear();
-                        importBomRequestPreparation.setComponentsName(componentName);
-                        importBomRequestPreparation.setReleasesName(releaseName);
-                        importBomRequestPreparation.setIsComponentDuplicate(false);
-                        importBomRequestPreparation.setIsReleaseDuplicate(false);
+
+                        importBomRequestPreparation.setMessage(sourceFile.getAbsolutePath());
                     }
 
-                    importBomRequestPreparation.setMessage(sourceFile.getAbsolutePath());
+                    return importBomRequestPreparation;
+                } finally {
+                    DatabaseHandlerUtil.deleteTempFile(sourceFile);
                 }
-
-                return importBomRequestPreparation;
             }
         } catch (IOException | InvalidSPDXAnalysisException e) {
             throw new SW360Exception(e.getMessage());
