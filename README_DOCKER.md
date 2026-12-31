@@ -69,9 +69,10 @@ The backend image is configured at startup by environment variables and secrets.
 * `CLOUDANT_MAX_REQUESTS_PER_HOST`: Optional OkHttp dispatcher max in-flight
     requests per host (default: `-1`, disabled).
 
-General configuration variables are stored in
-[config/sw360/.env.backend](config/sw360/.env.backend). You can modify this file
-to tweak SW360 behaviour.
+The Docker Compose setup in the SW360 frontend repository reads the backend
+environment variables from
+[`config/sw360/.env.backend`](https://github.com/eclipse-sw360/sw360-frontend/blob/main/config/sw360/.env.backend).
+Edit this file in your frontend checkout to configure the backend container.
 
 The Thrift request timeout defaults are set directly in the Docker
 `sw360.properties` template:
