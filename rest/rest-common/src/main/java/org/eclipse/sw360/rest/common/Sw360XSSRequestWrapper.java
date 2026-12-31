@@ -19,21 +19,25 @@ import java.util.Map;
  */
 public class Sw360XSSRequestWrapper extends HttpServletRequestWrapper {
 
-    private final Map<String, String[]> sanitizedParameterMap;
+    private Map<String, String[]> sanitizedParameterMap;
 
-	public Sw360XSSRequestWrapper(HttpServletRequest request) {
-		super(request);
-        this.sanitizedParameterMap = sanitizeParameters(request);
-	}
+    public Sw360XSSRequestWrapper(HttpServletRequest request) {
+        super(request);
+    }
 
     /**
-     * Sanitizes all request parameters (query parameters and form data) once during construction.
-     *
-     * @param request The original HttpServletRequest.
-     * @return A map of sanitized parameter names to arrays of sanitized values.
+     * Defer parameter parsing until a caller needs it so Spring MVC can handle
+     * multipart upload errors.
      */
-    private Map<String, String[]> sanitizeParameters(HttpServletRequest request) {
-        Map<String, String[]> originalParameters = request.getParameterMap();
+    private Map<String, String[]> sanitizedParameters() {
+        if (sanitizedParameterMap == null) {
+            sanitizedParameterMap = sanitizeParameters();
+        }
+        return sanitizedParameterMap;
+    }
+
+    private Map<String, String[]> sanitizeParameters() {
+        Map<String, String[]> originalParameters = super.getParameterMap();
         Map<String, String[]> sanitizedMap = new HashMap<>();
 
         for (Map.Entry<String, String[]> entry : originalParameters.entrySet()) {
@@ -53,7 +57,7 @@ public class Sw360XSSRequestWrapper extends HttpServletRequestWrapper {
      */
     @Override
     public String getParameter(String name) {
-        String[] values = sanitizedParameterMap.get(name);
+        String[] values = sanitizedParameters().get(name);
         return (values != null && values.length > 0) ? values[0] : null;
     }
 
@@ -62,7 +66,7 @@ public class Sw360XSSRequestWrapper extends HttpServletRequestWrapper {
      */
     @Override
     public String[] getParameterValues(String name) {
-        String[] values = sanitizedParameterMap.get(name);
+        String[] values = sanitizedParameters().get(name);
         return (values != null) ? values.clone() : null;
     }
 
@@ -71,7 +75,7 @@ public class Sw360XSSRequestWrapper extends HttpServletRequestWrapper {
      */
     @Override
     public Enumeration<String> getParameterNames() {
-        return Collections.enumeration(sanitizedParameterMap.keySet());
+        return Collections.enumeration(sanitizedParameters().keySet());
     }
 
     /**
@@ -80,7 +84,7 @@ public class Sw360XSSRequestWrapper extends HttpServletRequestWrapper {
     @Override
     public Map<String, String[]> getParameterMap() {
         Map<String, String[]> defensiveCopy = new HashMap<>();
-        for (Map.Entry<String, String[]> entry : sanitizedParameterMap.entrySet()) {
+        for (Map.Entry<String, String[]> entry : sanitizedParameters().entrySet()) {
             defensiveCopy.put(entry.getKey(), entry.getValue().clone());
         }
         return Collections.unmodifiableMap(defensiveCopy);
@@ -102,26 +106,26 @@ public class Sw360XSSRequestWrapper extends HttpServletRequestWrapper {
         return stripXSS(value);
     }
 
-	private boolean shouldIgnoreHeaderForXSS(String headerName) {
-		// Headers essential for HTTP operations and negotiation
-		return "Range".equalsIgnoreCase(headerName) ||
-				"Accept".equalsIgnoreCase(headerName) ||
-				"Accept-Encoding".equalsIgnoreCase(headerName) ||
-				"Accept-Language".equalsIgnoreCase(headerName) ||
-				"Content-Type".equalsIgnoreCase(headerName) ||
-				"Authorization".equalsIgnoreCase(headerName) ||
-				"Content-Length".equalsIgnoreCase(headerName) ||
-				"Host".equalsIgnoreCase(headerName) ||
-				"User-Agent".equalsIgnoreCase(headerName) ||
-				"Referer".equalsIgnoreCase(headerName) ||
-				"Cookie".equalsIgnoreCase(headerName) ||
-				"Set-Cookie".equalsIgnoreCase(headerName) ||
+    private boolean shouldIgnoreHeaderForXSS(String headerName) {
+        // Headers essential for HTTP operations and negotiation
+        return "Range".equalsIgnoreCase(headerName) ||
+                "Accept".equalsIgnoreCase(headerName) ||
+                "Accept-Encoding".equalsIgnoreCase(headerName) ||
+                "Accept-Language".equalsIgnoreCase(headerName) ||
+                "Content-Type".equalsIgnoreCase(headerName) ||
+                "Authorization".equalsIgnoreCase(headerName) ||
+                "Content-Length".equalsIgnoreCase(headerName) ||
+                "Host".equalsIgnoreCase(headerName) ||
+                "User-Agent".equalsIgnoreCase(headerName) ||
+                "Referer".equalsIgnoreCase(headerName) ||
+                "Cookie".equalsIgnoreCase(headerName) ||
+                "Set-Cookie".equalsIgnoreCase(headerName) ||
                 "If-None-Match".equalsIgnoreCase(headerName) ||
                 "If-Modified-Since".equalsIgnoreCase(headerName) ||
                 "X-Requested-With".equalsIgnoreCase(headerName) ||
                 "Origin".equalsIgnoreCase(headerName) ||
                 "Connection".equalsIgnoreCase(headerName);
-	}
+    }
 
     /**
      * Applies HTML encoding to a string value using OWASP ESAPI Encoder.
