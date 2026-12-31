@@ -53,6 +53,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.core.io.ByteArrayResource;
@@ -91,6 +92,10 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
+@TestPropertySource(properties = {
+        "spring.servlet.multipart.max-file-size=16KB",
+        "spring.servlet.multipart.max-request-size=32KB"
+})
 public class ReleaseTest extends TestIntegrationBase {
 
     @Value("${local.server.port}")
@@ -776,12 +781,27 @@ public class ReleaseTest extends TestIntegrationBase {
     public void should_upload_attachment_to_release() throws IOException, TException {
         given(this.releaseServiceMock.updateRelease(any(), any())).willReturn(RequestStatus.SUCCESS);
 
+        ResponseEntity<String> response = uploadReleaseAttachment("test content".getBytes());
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+    }
+
+    @Test
+    public void should_reject_oversized_release_attachment() throws IOException, TException {
+        // This exceeds the file limit while leaving room for the multipart overhead.
+        ResponseEntity<String> response = uploadReleaseAttachment(new byte[20 * 1024]);
+
+        assertEquals(HttpStatus.CONTENT_TOO_LARGE, response.getStatusCode());
+        assertEquals(413, new ObjectMapper().readTree(response.getBody()).path("status").asInt());
+        then(this.attachmentServiceMock).should(never()).uploadAttachment(any(), any(), any());
+    }
+
+    private ResponseEntity<String> uploadReleaseAttachment(byte[] contents) throws IOException {
         HttpHeaders headers = getHeaders(port);
         headers.setContentType(MediaType.MULTIPART_FORM_DATA);
 
-        // Create multipart request with file and attachment info
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-        body.add("file", new ByteArrayResource("test content".getBytes()) {
+        body.add("file", new ByteArrayResource(contents) {
             @Override
             public String getFilename() {
                 return "test.jar";
@@ -794,12 +814,9 @@ public class ReleaseTest extends TestIntegrationBase {
         attachmentInfo.put("createdComment", "Test upload");
         body.add("attachment", attachmentInfo);
 
-        ResponseEntity<String> response =
-                new TestRestTemplate().exchange("http://localhost:" + port + "/api/releases/" + TestHelper.release1Id + "/attachments",
-                        HttpMethod.POST,
-                        new HttpEntity<>(body, headers),
-                        String.class);
-        assertEquals(HttpStatus.OK, response.getStatusCode());
+        return new TestRestTemplate().exchange(
+                "http://localhost:" + port + "/api/releases/" + TestHelper.release1Id + "/attachments",
+                HttpMethod.POST, new HttpEntity<>(body, headers), String.class);
     }
 
     @Test
