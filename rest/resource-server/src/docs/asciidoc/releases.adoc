@@ -252,10 +252,22 @@ spring:
       max-request-size: 750MB
 ----
 
-In containers that generate this file at startup, apply the override through
-the deployment configuration so it survives a restart. The reverse proxy and
-attachment storage can impose their own limits. If the upload returns `502`,
-compare the response from the REST server directly and check the gateway logs.
+For the SW360 container, set `SPRING_SERVLET_MULTIPART_MAXFILESIZE=700MB` and
+`SPRING_SERVLET_MULTIPART_MAXREQUESTSIZE=750MB` in the deployment environment
+and recreate the backend container. The image generates its REST configuration
+at startup.
+
+The https://github.com/eclipse-sw360/sw360-frontend/blob/main/config/nginx/rev_proxy.template[SW360 Nginx template]
+sets `client_max_body_size 500M`. For the example above, set this directive
+to `750M` for the server that handles `/resource`, then reload Nginx. The
+proxy limit applies to the entire multipart request, including metadata.
+
+If an upload returns `413`, check the proxy access log for an upstream
+response. Nginx can reject the body before forwarding it, while SW360 returns
+a JSON error when its multipart limit is exceeded. If the proxy returns
+`502`, compare with a direct request to the REST server and check both logs
+for an upstream connection failure. Attachment storage may impose a separate
+limit.
 
 [red]#Request structure#
 |===
