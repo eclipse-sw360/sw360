@@ -165,14 +165,4 @@ public class VendorRepository extends DatabaseRepositoryCloudantClient<Vendor> {
         };
     }
 
-    private static @NotNull Map<String, String> getSortSelector(PaginationData pageData, boolean ascending) {
-        return switch (VendorSortColumn.findByValue(pageData.getSortColumnNumber())) {
-            case VendorSortColumn.BY_FULLNAME -> Collections.singletonMap("fullname", ascending ? "asc" : "desc");
-            case VendorSortColumn.BY_SHORTNAME -> Collections.singletonMap("shortname", ascending ? "asc" : "desc");
-            case null, default -> Collections.singletonMap("fullname", ascending ? "asc" : "desc");
-        };
-    }
-
-
-
 }
