@@ -20,7 +20,7 @@ repos:
     hooks:
       - id: shellcheck
   - repo: https://github.com/pylint-dev/pylint
-    rev: edc8e376ba4affd43bc07571bdf3a90efc281ba7 # v4.1.4
+    rev: 792624184eed50eeaac18dd8f06c827a437df50f # v4.2.1
     hooks:
       - id: pylint
 
