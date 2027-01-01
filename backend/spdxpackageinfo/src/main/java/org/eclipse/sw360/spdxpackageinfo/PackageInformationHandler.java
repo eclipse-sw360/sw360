@@ -11,7 +11,6 @@
  */
 package org.eclipse.sw360.spdxpackageinfo;
 
-import org.apache.thrift.TException;
 import org.eclipse.sw360.common.utils.ThriftConverter;
 import org.eclipse.sw360.datahandler.common.DatabaseSettings;
 import org.eclipse.sw360.datahandler.db.spdx.packageinfo.SpdxPackageInfoDatabaseHandler;
@@ -54,8 +53,8 @@ public class PackageInformationHandler {
             return handler.getPackageInformationSummary(user).stream()
                     .map(ThriftConverter::fromThriftPackageInformation)
                     .toList();
-        } catch (org.eclipse.sw360.datahandler.thrift.SW360Exception e) {
-            throw ThriftConverter.fromThriftException(e);
+        } catch (Exception e) {
+            throw new SW360Exception(e.getMessage(), e);
         }
     }
 
@@ -64,9 +63,7 @@ public class PackageInformationHandler {
             assertNotEmpty(id);
             assertUser(user);
             return ThriftConverter.fromThriftPackageInformation(handler.getPackageInformationById(id, user));
-        } catch (org.eclipse.sw360.datahandler.thrift.SW360Exception e) {
-            throw ThriftConverter.fromThriftException(e);
-        } catch (TException e) {
+        } catch (Exception e) {
             throw new SW360Exception(e.getMessage(), e);
         }
     }
@@ -76,9 +73,7 @@ public class PackageInformationHandler {
             assertNotEmpty(id);
             assertUser(user);
             return ThriftConverter.fromThriftPackageInformation(handler.getPackageInformationForEdit(id, user));
-        } catch (org.eclipse.sw360.datahandler.thrift.SW360Exception e) {
-            throw ThriftConverter.fromThriftException(e);
-        } catch (TException e) {
+        } catch (Exception e) {
             throw new SW360Exception(e.getMessage(), e);
         }
     }
@@ -89,7 +84,7 @@ public class PackageInformationHandler {
             assertUser(user);
             return ThriftConverter.fromThriftAddDocumentRequestSummary(handler.addPackageInformation(
                     ThriftConverter.toThriftPackageInformation(packageInformation), user));
-        } catch (TException e) {
+        } catch (Exception e) {
             throw new SW360Exception(e.getMessage(), e);
         }
     }
@@ -103,9 +98,7 @@ public class PackageInformationHandler {
                             .collect(Collectors.toSet());
             return ThriftConverter.fromThriftAddDocumentRequestSummary(
                     handler.addPackageInformations(thriftSet, user));
-        } catch (org.eclipse.sw360.datahandler.thrift.SW360Exception e) {
-            throw ThriftConverter.fromThriftException(e);
-        } catch (TException e) {
+        } catch (Exception e) {
             throw new SW360Exception(e.getMessage(), e);
         }
     }
@@ -116,7 +109,7 @@ public class PackageInformationHandler {
             assertUser(user);
             return ThriftConverter.fromThriftRequestStatus(handler.updatePackageInformation(
                     ThriftConverter.toThriftPackageInformation(packageInformation), user));
-        } catch (TException e) {
+        } catch (Exception e) {
             throw new SW360Exception(e.getMessage(), e);
         }
     }
@@ -129,7 +122,7 @@ public class PackageInformationHandler {
                             .map(ThriftConverter::toThriftPackageInformation)
                             .collect(Collectors.toSet());
             return ThriftConverter.fromThriftRequestSummary(handler.updatePackageInformations(thriftSet, user));
-        } catch (TException e) {
+        } catch (Exception e) {
             throw new SW360Exception(e.getMessage(), e);
         }
     }
@@ -142,7 +135,7 @@ public class PackageInformationHandler {
                     ThriftConverter.toThriftPackageInformation(update.getAdditions()),
                     ThriftConverter.toThriftPackageInformation(update.getDeletions()),
                     user));
-        } catch (TException e) {
+        } catch (Exception e) {
             throw new SW360Exception(e.getMessage(), e);
         }
     }
@@ -152,7 +145,7 @@ public class PackageInformationHandler {
             assertId(id);
             assertUser(user);
             return ThriftConverter.fromThriftRequestStatus(handler.deletePackageInformation(id, user));
-        } catch (TException e) {
+        } catch (Exception e) {
             throw new SW360Exception(e.getMessage(), e);
         }
     }

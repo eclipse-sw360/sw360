@@ -16,7 +16,6 @@ import org.eclipse.sw360.datahandler.common.DatabaseSettings;
 import org.eclipse.sw360.datahandler.common.Duration;
 import org.eclipse.sw360.datahandler.couchdb.AttachmentConnector;
 import org.eclipse.sw360.datahandler.db.AttachmentContentRepository;
-import org.eclipse.sw360.datahandler.thrift.SW360Exception;
 import org.eclipse.sw360.datahandler.thrift.attachments.AttachmentContent;
 
 import com.ibm.cloud.cloudant.v1.Cloudant;
@@ -77,7 +76,7 @@ public class RemoteAttachmentDownloader {
                 } catch (IOException e) {
                     log.error("attachment was downloaded but somehow not available in database {}", attachmentContentId, e);
                 }
-            } catch (SW360Exception e) {
+            } catch (Exception e) {
                 log.error("cannot retrieve attachment {}", attachmentContentId, e);
             } finally {
                 closeQuietly(content, log);
