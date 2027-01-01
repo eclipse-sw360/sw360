@@ -29,6 +29,13 @@ Documentation; Version {project-version}
 === Introduction
 This guide provides you with a detailed description how to use the RESTful sw360 services. For actual changes and additions to the REST API, please refer to the change log of your deployed sw360 version https://github.com/eclipse/sw360/blob/master/CHANGELOG.md
 
+[[overview-base-url]]
+=== API Base URL
+
+The REST API base URL depends on the deployment configuration.
+For deployments where the resource server is available under
+`/resource`, the API base path is `/resource/api/`.
+
 [[overview-http-verbs]]
 === HTTP verbs
 
