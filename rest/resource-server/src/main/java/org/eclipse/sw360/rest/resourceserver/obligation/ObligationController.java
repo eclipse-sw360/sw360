@@ -135,13 +135,6 @@ public class ObligationController implements RepresentationModelProcessor<Reposi
         return new ResponseEntity<>(resources, status);
     }
 
-    private void filterObligationBasedOnSearchKey(String searchKeyWord, List<Obligation> obligations) {
-        obligations.removeIf(obligation ->
-                !obligation.getTitle().toLowerCase().contains(searchKeyWord.toLowerCase()) &&
-                        !obligation.getText().toLowerCase().contains(searchKeyWord.toLowerCase())
-        );
-    }
-
     @Operation(
             summary = "Get an obligation by id.",
             description = "Get an obligation by id.",
