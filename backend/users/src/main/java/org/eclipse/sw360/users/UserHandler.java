@@ -283,7 +283,7 @@ public class UserHandler implements UserService.Iface {
                 }
             }
         } catch (IOException e) {
-            log.error("Read file failed!", e.getMessage());
+            log.error("Read file failed!", e);
         }
         return "";
     }
