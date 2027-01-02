@@ -30,9 +30,6 @@ public class ImportExportSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     @BeforeEach
     public void before() throws TException, IOException {
         User sw360User = new User();
@@ -52,53 +49,53 @@ public class ImportExportSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_download_component_template() throws Exception {
         mockMvc.perform(get("/api/importExport/downloadComponentTemplate").header("Authorization",
-                TestHelper.generateAuthHeader(testUserId, testUserPassword))).andExpect(status().isOk())
+                TestHelper.generateAuthHeader(testUserId))).andExpect(status().isOk())
                 .andDo(this.documentationHandler.document());
     }
 
     @Test
     public void should_document_get_download_attachment_template() throws Exception {
-        String accessToken = TestHelper.generateAuthHeader(testUserId, testUserPassword);
+        String accessToken = TestHelper.generateAuthHeader(testUserId);
         mockMvc.perform(get("/api/importExport/downloadAttachmentSample").header("Authorization",
-                TestHelper.generateAuthHeader(testUserId, testUserPassword))).andExpect(status().isOk());
+                TestHelper.generateAuthHeader(testUserId))).andExpect(status().isOk());
     }
 
     @Test
     public void should_document_get_download_attachment_information() throws Exception {
-        String accessToken = TestHelper.generateAuthHeader(testUserId, testUserPassword);
+        String accessToken = TestHelper.generateAuthHeader(testUserId);
         mockMvc.perform(get("/api/importExport/downloadAttachmentInfo")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON)).andExpect(status().isOk());
     }
 
     @Test
     public void should_document_get_download_release_sample() throws Exception {
-        String accessToken = TestHelper.generateAuthHeader(testUserId, testUserPassword);
+        String accessToken = TestHelper.generateAuthHeader(testUserId);
         mockMvc.perform(get("/api/importExport/downloadReleaseSample")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON)).andExpect(status().isOk());
     }
 
     @Test
     public void should_document_get_download_release_link_info() throws Exception {
-        String accessToken = TestHelper.generateAuthHeader(testUserId, testUserPassword);
+        String accessToken = TestHelper.generateAuthHeader(testUserId);
         mockMvc.perform(get("/api/importExport/downloadReleaseLink")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON)).andExpect(status().isOk());
     }
 
     @Test
     public void should_document_get_download_component_details() throws Exception {
-        String accessToken = TestHelper.generateAuthHeader(testUserId, testUserPassword);
+        String accessToken = TestHelper.generateAuthHeader(testUserId);
         mockMvc.perform(get("/api/importExport/downloadComponent")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON)).andExpect(status().isOk());
     }
 
     @Test
     public void should_document_get_download_users() throws Exception {
         mockMvc.perform(get("/api/importExport/downloadUsers")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept("text/plain"))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document());

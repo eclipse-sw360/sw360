@@ -36,9 +36,6 @@ public class SearchSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     @BeforeEach
     public void before() throws TException, IOException {
         SearchResult sr = new SearchResult();
@@ -61,7 +58,7 @@ public class SearchSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_searchresult() throws Exception {
         mockMvc.perform(get("/api/search")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("searchText", "376570")
                 .queryParam("typeMasks", "project")
                 .queryParam("page", "0")

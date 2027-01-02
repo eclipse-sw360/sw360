@@ -64,9 +64,6 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private Component angularComponent;
 
     private Component angularTargetComponent;
@@ -503,7 +500,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_components() throws Exception {
         mockMvc.perform(get("/api/components")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .queryParam("sort", "name,desc")
@@ -535,7 +532,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
 
     @Test
     public void should_document_get_components_by_lucene_search() throws Exception {
-        mockMvc.perform(get("/api/components").header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+        mockMvc.perform(get("/api/components").header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("name", angularComponent.getName()).queryParam("luceneSearch", "true").queryParam("sort", "name,desc")
                 .queryParam("page", "0").queryParam("page_entries", "5").accept(MediaTypes.HAL_JSON)).andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -565,7 +562,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_components_with_all_details() throws Exception {
         mockMvc.perform(get("/api/components")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("allDetails", "true")
                         .queryParam("page", "0")
                         .queryParam("page_entries", "5")
@@ -643,7 +640,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_mysubscriptions_components() throws Exception {
         mockMvc.perform(get("/api/components/mySubscriptions")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -660,7 +657,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_recent_components() throws Exception {
         mockMvc.perform(get("/api/components/recentComponents")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -678,7 +675,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_usedbyresource_for_components() throws Exception {
         mockMvc.perform(get("/api/components/usedBy/17653524")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -699,7 +696,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_components_no_paging_params() throws Exception {
         mockMvc.perform(get("/api/components")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -724,7 +721,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_components_with_fields() throws Exception {
         mockMvc.perform(get("/api/components")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("fields", "ownerGroup,ownerCountry")
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
@@ -761,7 +758,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_component() throws Exception {
         mockMvc.perform(get("/api/components/17653524")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -817,7 +814,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
                 post("/api/components")
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(component))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("_embedded.createdBy.email", Matchers.is("admin@sw360.org")))
                 .andDo(this.documentationHandler.document(
@@ -842,7 +839,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_components_by_type() throws Exception {
         mockMvc.perform(get("/api/components?type=" + angularComponent.getComponentType())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .queryParam("sort", "name,desc")
@@ -876,7 +873,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_components_by_name() throws Exception {
         mockMvc.perform(get("/api/components?name=" + angularComponent.getName())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .queryParam("sort", "name,desc")
@@ -910,7 +907,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_components_by_type_and_created_on() throws Exception {
         mockMvc.perform(get("/api/components")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("componentType", angularComponent.getComponentType().toString())
                         .queryParam("createdOn", angularComponent.getCreatedOn())
                         .queryParam("categories", "javascript, sql")
@@ -960,7 +957,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/components/17653524")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(updateComponent))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(documentComponentProperties());
@@ -972,7 +969,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/components/mergecomponents")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(mergeSelection))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("mergeTargetId", "87654321")
                 .queryParam("mergeSourceId", "17653524")
                 .accept(MediaTypes.HAL_JSON))
@@ -1040,7 +1037,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
                 mockMvc.perform(patch("/api/components/splitComponents")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(componentsMap))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1065,7 +1062,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     public void should_document_delete_components() throws Exception {
 
         mockMvc.perform(delete("/api/components/" + angularComponent.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isMultiStatus())
                 .andDo(this.documentationHandler.document(
@@ -1079,7 +1076,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     public void should_document_get_component_attachment_info() throws Exception {
 
         mockMvc.perform(get("/api/components/" + angularComponent.getId() + "/attachments")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1110,7 +1107,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
         this.mockMvc
                 .perform(patch("/api/components/98745/attachment/1234").contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(updateAttachment))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                 requestFields(
@@ -1140,7 +1137,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     public void should_document_get_component_attachment() throws Exception {
 
         mockMvc.perform(get("/api/components/" + angularComponent.getId() + "/attachments/" + attachment.getAttachmentContentId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept("application/*"))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document());
@@ -1150,7 +1147,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     public void should_document_get_component_attachment_bundle() throws Exception {
 
         mockMvc.perform(get("/api/components/" + angularComponent.getId() + "/attachments/download")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept("application/zip"))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document());
@@ -1161,7 +1158,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
 
         mockMvc.perform(get("/api/components/searchByExternalIds?component-id-key=1831A3&component-id-key=c77321")
                 .contentType(MediaTypes.HAL_JSON)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         responseFields(
@@ -1182,7 +1179,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     public void should_document_delete_component_attachment() throws Exception {
 
         mockMvc.perform(delete("/api/components/" + angularComponent.getId() + "/attachments/" + attachment.getAttachmentContentId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(documentComponentProperties());
@@ -1235,7 +1232,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
 
 
         mockMvc.perform(get("/api/components/mycomponents")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         links(linkWithRel("curies").description("Curies are used for online documentation")),
@@ -1256,7 +1253,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
 
         mockMvc.perform(get("/api/components/" + angularComponent.getId()+ "/vulnerabilities")
                         .contentType(MediaTypes.HAL_JSON)
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                         .andExpect(status().isOk())
                         .andDo(this.documentationHandler.document(
@@ -1289,7 +1286,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/components/" + angularComponent.getId() + "/vulnerabilities")
                         .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content(this.objectMapper.writeValueAsString(vulnerabilityState))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                         .andExpect(status().isOk())
                         .andDo(this.documentationHandler.document(
@@ -1318,7 +1315,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
 
         mockMvc.perform(get("/api/components/" + angularComponent.getId()+ "/releases")
                         .contentType(MediaTypes.HAL_JSON)
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1353,7 +1350,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
         MockHttpServletRequestBuilder builder = MockMvcRequestBuilders.post("/api/components/import/SBOM")
                 .content(file.getBytes())
                 .contentType(MediaType.MULTIPART_FORM_DATA)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("type", "SPDX");
         this.mockMvc.perform(builder).andExpect(status().isOk()).andDo(this.documentationHandler.document());
     }
@@ -1366,7 +1363,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
         MockHttpServletRequestBuilder builder = MockMvcRequestBuilders.post("/api/components/prepareImport/SBOM")
                 .content(file.getBytes())
                 .contentType(MediaType.MULTIPART_FORM_DATA)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("type", "SPDX");
         this.mockMvc.perform(builder).andExpect(status().isOk()).andDo(this.documentationHandler.document());
     }
@@ -1374,7 +1371,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_component_report() throws Exception{
         mockMvc.perform(get("/api/reports")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("withlinkedreleases", "true")
                         .queryParam("module", "components")
                         .queryParam("excludeReleaseVersion", "false")
@@ -1393,7 +1390,7 @@ public class ComponentSpecTest extends TestRestDocsSpecBase {
     public void should_subscribe_user_to_component() throws Exception {
         mockMvc.perform(post("/api/components/" + angularComponent.getId() + "/subscriptions")
                 .contentType(MediaType.APPLICATION_JSON)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk());
     }
 }

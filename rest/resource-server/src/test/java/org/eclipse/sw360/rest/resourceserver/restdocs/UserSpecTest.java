@@ -50,9 +50,6 @@ public class UserSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private User user;
 
     @BeforeEach
@@ -169,7 +166,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_users() throws Exception {
         mockMvc.perform(get("/api/users")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .queryParam("sort", "email,desc")
@@ -217,7 +214,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(post("/api/users")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(user))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andDo(this.documentationHandler.document(
                         requestFields(
@@ -244,7 +241,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_user_by_id() throws Exception {
         mockMvc.perform(get("/api/users/byid/" + user.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -270,7 +267,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_user() throws Exception {
         mockMvc.perform(get("/api/users/" + user.getEmail())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -296,7 +293,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_user_profile() throws Exception {
         mockMvc.perform(get("/api/users/profile")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -345,7 +342,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
         updatedProfile.put("notificationPreferences", notificationPreferences);
 
         mockMvc.perform(patch("/api/users/profile")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(updatedProfile))
                         .accept(MediaTypes.HAL_JSON))
@@ -374,7 +371,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_list_all_user_tokens() throws Exception {
         mockMvc.perform(get("/api/users/tokens")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -399,7 +396,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(post("/api/users/tokens")
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(tokenRequest))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated());
     }
 
@@ -407,7 +404,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
     public void should_document_revoke_user_token() throws Exception {
         mockMvc.perform(delete("/api/users/tokens")
                         .contentType(MediaTypes.HAL_JSON)
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("name", "Token1")
                 )
                 .andExpect(status().isNoContent());
@@ -418,7 +415,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(get("/api/users/groupList")
                 .contentType(MediaTypes.HAL_JSON)
                 .header("Authorization",
-                TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                TestHelper.generateAuthHeader(testUserId)))
         .andExpect(status().isOk());
     }
 
@@ -427,7 +424,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(get("/api/users/departments")
                         .contentType(MediaTypes.HAL_JSON)
                         .header("Authorization",
-                                TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                                TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk());
     }
 
@@ -437,7 +434,7 @@ public class UserSpecTest extends TestRestDocsSpecBase {
         updateInfo.put("department", "DEPARTMENT");
         mockMvc.perform(patch("/api/users/" + user.getId())
                         .header("Authorization",
-                                TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                                TestHelper.generateAuthHeader(testUserId))
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(updateInfo))
                         .accept(MediaTypes.HAL_JSON))

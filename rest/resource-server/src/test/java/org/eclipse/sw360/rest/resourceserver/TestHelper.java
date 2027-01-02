@@ -9,8 +9,6 @@
  */
 package org.eclipse.sw360.rest.resourceserver;
 
-import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.eclipse.sw360.datahandler.thrift.attachments.Attachment;
@@ -24,15 +22,14 @@ import org.eclipse.sw360.datahandler.thrift.Source;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.eclipse.sw360.datahandler.thrift.users.UserGroup;
 import org.eclipse.sw360.rest.resourceserver.attachment.AttachmentInfo;
+import org.eclipse.sw360.rest.resourceserver.configuration.security.MockOAuth2Tokens;
 import org.eclipse.sw360.rest.resourceserver.core.MultiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.List;
 import java.io.IOException;
@@ -45,8 +42,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
 public class TestHelper {
-    private static final String AUTH_BASIC = "Basic ";
-
     public static String release1Id = "121831bjh1v2j";
     public static String releaseId2 = "3451831bjh1v2jxxz";
     public static String attachmentShaUsedMultipleTimes = "12345";
@@ -86,11 +81,8 @@ public class TestHelper {
         assertThat(curiesNode.get("templated").asBoolean(), is(true));
     }
 
-    public static String generateAuthHeader(String user, String password) {
-        String credentials = user + ":" + password;
-        String credentialsEncoded =
-                Base64.getEncoder().encodeToString(credentials.getBytes(StandardCharsets.UTF_8));
-        return AUTH_BASIC + credentialsEncoded;
+    public static String generateAuthHeader(String user) {
+        return "Bearer " + MockOAuth2Tokens.accessTokenFor(user);
     }
 
     public static void handleBatchDeleteResourcesResponse(ResponseEntity<String> response,
@@ -192,12 +184,6 @@ public class TestHelper {
         user.setFullname("John Doe");
         user.setUserGroup(UserGroup.ADMIN);
         return user;
-    }
-
-    @JsonIgnoreProperties(ignoreUnknown = true)
-    private static class OAuthToken {
-        @JsonProperty("access_token")
-        public String accessToken;
     }
 
     public static @NotNull ClearingInformation getClearingInformation() {

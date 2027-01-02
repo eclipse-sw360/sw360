@@ -52,7 +52,6 @@ import org.eclipse.sw360.rest.resourceserver.report.SW360ReportService;
 import org.eclipse.sw360.rest.resourceserver.schedule.Sw360ScheduleService;
 import org.eclipse.sw360.rest.resourceserver.search.Sw360SearchService;
 import org.eclipse.sw360.rest.resourceserver.security.basic.Sw360CustomUserDetailsService;
-import org.eclipse.sw360.rest.common.security.Sw360GrantedAuthority;
 import org.eclipse.sw360.rest.resourceserver.user.Sw360UserService;
 import org.eclipse.sw360.rest.resourceserver.vendor.Sw360VendorService;
 import org.eclipse.sw360.rest.resourceserver.vulnerability.Sw360VulnerabilityService;
@@ -65,8 +64,6 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.restdocs.ManualRestDocumentation;
 import org.springframework.restdocs.mockmvc.RestDocumentationResultHandler;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.FilterChainProxy;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.ContextConfiguration;
@@ -82,9 +79,6 @@ public abstract class TestRestDocsSpecBase {
 
     @Value("${sw360.test-user-id}")
     private String testUserId;
-
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
 
     @Autowired
     protected WebApplicationContext context;
@@ -103,9 +97,6 @@ public abstract class TestRestDocsSpecBase {
 
     @MockitoBean
     Sw360CustomUserDetailsService sw360CustomUserDetailsService;
-
-    @Autowired
-    private PasswordEncoder encoder;
 
     @MockitoBean
     protected Sw360UserService userServiceMock;
@@ -221,8 +212,6 @@ public abstract class TestRestDocsSpecBase {
                 .alwaysDo(this.documentationHandler)
                 .build();
 
-        when(sw360CustomUserDetailsService.loadUserByUsername("admin@sw360.org")).thenReturn(new org.springframework.security.core.userdetails.User("admin@sw360.org", encoder.encode("12345"), List.of(new SimpleGrantedAuthority(Sw360GrantedAuthority.ADMIN.getAuthority()))));
-
         // Default config for API token length
         try {
             java.util.Map<String, String> defaultConfigs = new java.util.HashMap<>();
@@ -252,7 +241,7 @@ public abstract class TestRestDocsSpecBase {
                 .file("file", "@/spring-core-4.3.4.RELEASE.jar".getBytes())
                 .file(files[0])
                 .contentType(MediaType.MULTIPART_FORM_DATA)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword));
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId));
         this.mockMvc.perform(builder).andExpect(status().isOk()).andDo(this.documentationHandler.document());
     }
 
@@ -277,7 +266,7 @@ public abstract class TestRestDocsSpecBase {
         var builder = MockMvcRequestBuilders.multipart(url + id + "/attachments")
                 .file("file", "@/spring-core-4.3.4.RELEASE.jar".getBytes())
                 .param("attachments", attachmentJson).contentType(MediaType.MULTIPART_FORM_DATA)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword));
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId));
         this.mockMvc.perform(builder).andExpect(status().isOk()).andDo(this.documentationHandler.document());
     }
 }

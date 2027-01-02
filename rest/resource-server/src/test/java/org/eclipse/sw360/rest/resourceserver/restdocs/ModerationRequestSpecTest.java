@@ -52,9 +52,6 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private ModerationRequest moderationRequest;
 
     @BeforeEach
@@ -194,7 +191,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_moderationrequests() throws Exception {
         mockMvc.perform(get("/api/moderationrequest")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("page", "0")
                         .queryParam("page_entries", "5")
                         .accept(MediaTypes.HAL_JSON))
@@ -235,7 +232,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_moderationrequests_alldetails() throws Exception {
         mockMvc.perform(get("/api/moderationrequest")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("allDetails", "true")
                         .queryParam("page", "0")
                         .queryParam("page_entries", "5")
@@ -291,7 +288,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_search_moderationrequests_with_exact_filters() throws Exception {
         mockMvc.perform(get("/api/moderationrequest")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("type", "RELEASE")
                         .queryParam("documentName", "Release 1")
                         .queryParam("requestingUser", "test.admin@sw360.org")
@@ -321,7 +318,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_search_moderationrequests_with_lucene() throws Exception {
         mockMvc.perform(get("/api/moderationrequest")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("documentName", "Release")
                         .queryParam("luceneSearch", "true")
                         .queryParam("page", "0")
@@ -341,7 +338,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_moderationrequest() throws Exception {
         mockMvc.perform(get("/api/moderationrequest/MR-101")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -386,7 +383,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_moderationrequests_by_state() throws Exception {
         mockMvc.perform(get("/api/moderationrequest/byState")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("state", "closed")
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -441,7 +438,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
         patch.setComment("Changes looks good.");
 
         mockMvc.perform(patch("/api/moderationrequest/MR-101")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .content(this.objectMapper.writeValueAsString(patch))
                         .contentType(MediaType.APPLICATION_JSON)
                         .accept(MediaTypes.HAL_JSON))
@@ -463,7 +460,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
         patch.setAction(ModerationPatch.ModerationAction.ASSIGN);
 
         mockMvc.perform(patch("/api/moderationrequest/MR-101")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .content(this.objectMapper.writeValueAsString(patch))
                         .contentType(MediaType.APPLICATION_JSON)
                         .accept(MediaTypes.HAL_JSON))
@@ -481,7 +478,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_moderationrequests_submission() throws Exception {
         mockMvc.perform(get("/api/moderationrequest/mySubmissions")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("page", "0")
                         .queryParam("page_entries", "5")
                         .queryParam("sort", "documentName,asc")
@@ -536,7 +533,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
        this.mockMvc.perform(post("/api/moderationrequest/validate")
                 .param("entityType", "PROJECT")
                 .param("entityId", project.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
             .andExpect(status().isOk())
             .andReturn();
@@ -544,7 +541,7 @@ public class ModerationRequestSpecTest extends TestRestDocsSpecBase {
 
     @Test
     public void should_document_delete_moderationrequests() throws Exception {
-        String accessToken = TestHelper.generateAuthHeader(testUserId, testUserPassword);
+        String accessToken = TestHelper.generateAuthHeader(testUserId);
         ModerationRequest mr3 = new ModerationRequest();
         mr3.setId("MR-20443");
         mr3.setRevision("1");

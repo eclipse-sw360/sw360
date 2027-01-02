@@ -50,9 +50,6 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private License license, license2, license3;
     private Obligation obligation1, obligation2;
     private RequestSummary requestSummary = new RequestSummary();
@@ -154,7 +151,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_licenses() throws Exception {
         mockMvc.perform(get("/api/licenses")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .param("page", "0")
                 .param("page_entries", "5")
                 .accept(MediaTypes.HAL_JSON))
@@ -183,7 +180,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_license_types() throws Exception {
         mockMvc.perform(get("/api/licenseTypes")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -215,7 +212,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(MockMvcRequestBuilders.patch("/api/licenses/" + license.getId() +"/whitelist")
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(requestBody))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -250,7 +247,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
         license.setObligationDatabaseIds(obligationIds);
 
         mockMvc.perform(get("/api/licenses/" + license.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -278,7 +275,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_obligations_by_license() throws Exception {
         mockMvc.perform(get("/api/licenses/"+  license2.getId()+ "/obligations")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -301,7 +298,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
         this.mockMvc.perform(post("/api/licenses")
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(licenseRequestBody))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andDo(this.documentationHandler.document(
                         requestFields(
@@ -327,7 +324,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(MockMvcRequestBuilders.patch("/api/licenses/" + license.getId())
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(licenseRequestBody))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -349,7 +346,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_delete_license() throws Exception {
         mockMvc.perform(delete("/api/licenses/" + license.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -363,7 +360,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(post("/api/licenses/" + license.getId() + "/obligations")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(obligationIds))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated());
     }
 
@@ -385,21 +382,21 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
         this.mockMvc.perform(patch("/api/licenses/" + license.getId() + "/obligations")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(obligationIds))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk());
     }
 
     @Test
     public void should_document_delete_all_license_info() throws Exception {
         mockMvc.perform(delete("/api/licenses/" + "/delete")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
     @Test
     public void should_document_get_download_license_archive() throws Exception {
         mockMvc.perform(get("/api/licenses" + "/downloadLicenses")
-         .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+         .header("Authorization", TestHelper.generateAuthHeader(testUserId))
          .accept("application/zip"))
          .andExpect(status().isOk())
          .andDo(this.documentationHandler.document());
@@ -408,7 +405,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_import_spdx_info() throws Exception {
         mockMvc.perform(post("/api/licenses/" + "/import/SPDX")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -418,7 +415,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
         MockMultipartFile file = new MockMultipartFile("licenseFile","file=@/bom.spdx.rdf".getBytes());
         var builder = MockMvcRequestBuilders.multipart("/api/licenses/upload")
                 .file(file)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("licenseFile", "Must need to attach file.");
         this.mockMvc.perform(builder).andExpect(status().isOk()).andDo(this.documentationHandler.document());
     }
@@ -426,7 +423,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_import_osadl_info() throws Exception {
         mockMvc.perform(post("/api/licenses/import/OSADL")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -434,7 +431,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_create_license_type() throws Exception {
         mockMvc.perform(post("/api/licenses/" + "/addLicenseType")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("licenseType", "wer")
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk()).andDo(this.documentationHandler.document());
@@ -443,7 +440,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_license_report() throws Exception{
         mockMvc.perform(get("/api/reports")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("module", "licenses")
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -456,7 +453,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_delete_license_type() throws Exception {
         mockMvc.perform(delete("/api/licenseTypes/" + license.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
         .andExpect(status().isOk());
     }
@@ -474,7 +471,7 @@ public class LicenseSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(MockMvcRequestBuilders.patch("/api/licenses/" + license.getId())
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(licenseRequestBody))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(expectedMessage));

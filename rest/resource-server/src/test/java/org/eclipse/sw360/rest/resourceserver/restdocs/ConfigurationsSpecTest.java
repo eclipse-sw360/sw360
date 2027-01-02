@@ -37,9 +37,6 @@ public class ConfigurationsSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     @BeforeEach
     public void before() throws TException, IOException {
         Map<String, String> configsFromProperties = Map.of(
@@ -65,7 +62,7 @@ public class ConfigurationsSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_all_configurations() throws Exception {
         mockMvc.perform(get("/api/configurations")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -73,7 +70,7 @@ public class ConfigurationsSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_changeable_configurations() throws Exception {
         mockMvc.perform(get("/api/configurations")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("changeable", "true")
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -88,7 +85,7 @@ public class ConfigurationsSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_not_changeable_configurations() throws Exception {
         mockMvc.perform(get("/api/configurations")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("changeable", "false")
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -104,7 +101,7 @@ public class ConfigurationsSpecTest extends TestRestDocsSpecBase {
     public void should_document_update_changeable_configurations() throws Exception {
         Map<String, String> updatedConfigurations = Map.of("spdx.document.enabled", "false");
         mockMvc.perform(patch("/api/configurations")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content(this.objectMapper.writeValueAsString(updatedConfigurations))
                         .accept(MediaTypes.HAL_JSON))

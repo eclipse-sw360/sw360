@@ -36,9 +36,6 @@ public class ScheduleSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private RequestSummary requestSummary = new RequestSummary().setRequestStatus(RequestStatus.SUCCESS);
 
     @BeforeEach
@@ -73,7 +70,7 @@ public class ScheduleSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_cancel_all_schedule() throws Exception {
         mockMvc.perform(post("/api/schedule/unscheduleAllServices")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -84,7 +81,7 @@ public class ScheduleSpecTest extends TestRestDocsSpecBase {
     public void should_document_schedule_service_by_name() throws Exception {
         mockMvc.perform(post("/api/schedule/scheduleService")
                 .param("serviceName", "cvesearchService")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -93,7 +90,7 @@ public class ScheduleSpecTest extends TestRestDocsSpecBase {
     public void should_document_unschedule_service_by_name() throws Exception {
         mockMvc.perform(delete("/api/schedule/unscheduleService")
                 .param("serviceName", "cvesearchService")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -102,7 +99,7 @@ public class ScheduleSpecTest extends TestRestDocsSpecBase {
     public void should_document_trigger_service_by_name() throws Exception {
         mockMvc.perform(post("/api/schedule/triggerService")
                 .param("serviceName", "cvesearchService")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -111,7 +108,7 @@ public class ScheduleSpecTest extends TestRestDocsSpecBase {
     public void should_document_get_service_details_for_specific_service() throws Exception {
         mockMvc.perform(get("/api/schedule/serviceDetails")
                 .param("serviceName", "cvesearchService")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cvesearchService.isScheduled").value(true))
@@ -123,7 +120,7 @@ public class ScheduleSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_all_service_details() throws Exception {
         mockMvc.perform(get("/api/schedule/serviceDetails")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cvesearchService").exists())
@@ -135,7 +132,7 @@ public class ScheduleSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_is_any_service_scheduled_true() throws Exception {
         mockMvc.perform(get("/api/schedule/isAnyServiceScheduled")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").value(true));
@@ -145,7 +142,7 @@ public class ScheduleSpecTest extends TestRestDocsSpecBase {
     public void should_document_check_service_status() throws Exception {
         mockMvc.perform(get("/api/schedule/status")
                 .param("serviceName", "cvesearchService")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.serviceName").value("cvesearchService"))

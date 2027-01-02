@@ -81,9 +81,6 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private Project project;
     private Project project8;
     private Set<Project> projectList = new HashSet<>();
@@ -844,7 +841,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_projects() throws Exception {
         mockMvc.perform(get("/api/projects")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .queryParam("sort", "name,desc")
@@ -879,7 +876,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_usedbyresource_for_project() throws Exception {
         mockMvc.perform(get("/api/projects/usedBy/" + project.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -896,7 +893,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_obligations_from_license_db() throws Exception {
         mockMvc.perform(get("/api/projects/" + project8.getId() + "/licenseDbObligations")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .accept(MediaTypes.HAL_JSON))
@@ -927,7 +924,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         this.mockMvc.perform(requestBuilder.contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(licenseObligationIds))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))).andExpect(status().isCreated());
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))).andExpect(status().isCreated());
     }
 
     @Test
@@ -941,13 +938,13 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         this.mockMvc.perform(requestBuilder.contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(licOblMap))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))).andExpect(status().isCreated());
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))).andExpect(status().isCreated());
     }
 
     @Test
     public void should_document_get_attachment_usage_for_project() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/attachmentUsage")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("transitive", "true")
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -966,7 +963,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_projects_with_all_details() throws Exception {
         mockMvc.perform(get("/api/projects")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("allDetails", "true")
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
@@ -1046,7 +1043,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_groups() throws Exception {
         mockMvc.perform(get("/api/projects/groups")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0]").value(SW360Constants.PROJECT_SEARCH_EMPTY_TOKEN))
@@ -1063,7 +1060,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1128,7 +1125,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_projects_by_type() throws Exception {
         mockMvc.perform(get("/api/projects")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("type", project.getProjectType().toString())
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
@@ -1169,7 +1166,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_license_obligations() throws Exception {
         mockMvc.perform(get("/api/projects/" + project8.getId() + "/licenseObligations")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .accept(MediaTypes.HAL_JSON))
@@ -1199,7 +1196,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_page_obligations() throws Exception {
         mockMvc.perform(get("/api/projects/" + project8.getId() + "/obligation")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .param("obligationLevel", "License")
                         .param("page", "0")
                         .param("page_entries", "5")
@@ -1231,7 +1228,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_projects_by_group() throws Exception {
         mockMvc.perform(get("/api/projects")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("group", project.getBusinessUnit())
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
@@ -1268,7 +1265,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_projects_by_tag() throws Exception {
         mockMvc.perform(get("/api/projects")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("tag", project.getTag())
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
@@ -1305,7 +1302,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_projects_by_name() throws Exception {
         mockMvc.perform(get("/api/projects")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("name", project.getName())
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
@@ -1342,7 +1339,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_projects_by_lucene_search() throws Exception {
         mockMvc.perform(get("/api/projects")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("name", project.getName())
                 .queryParam("type", project.getProjectType().name())
                 .queryParam("group", project.getBusinessUnit())
@@ -1393,7 +1390,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         mockMvc.perform(get("/api/projects/searchByExternalIds?project-ext=515432&project-ext=7657&portal-id=13319-XX3")
                 .contentType(MediaTypes.HAL_JSON)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         responseFields(
@@ -1409,7 +1406,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_license_clearing() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/licenseClearing")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("transitive", "true")
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
@@ -1438,7 +1435,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_linked_projects() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/linkedProjects")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("transitive", "false")
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
@@ -1471,7 +1468,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_linked_projects_transitive() throws Exception {
         mockMvc.perform(get("/api/projects/" + "12345" + "/linkedProjects?transitive=true")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .queryParam("sort", "name,desc")
@@ -1505,7 +1502,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_releases() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/releases")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("transitive", "false")
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
@@ -1538,7 +1535,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_vulnerabilities() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/vulnerabilities")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("priority", "1 - critical")
                 .queryParam("priority", "2 - major")
                 .queryParam("projectRelevance", "IRRELEVANT")
@@ -1581,7 +1578,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_vulnerability_summary() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/vulnerabilitySummary")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .param("page", "0")
                         .param("page_entries", "5")
                         .param("sort", "externalId,desc")
@@ -1618,7 +1615,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_vulnerabilities_by_externalid() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/vulnerabilities")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("releaseId", "21055")
                 .queryParam("externalId", "12345")
                 .accept(MediaTypes.HAL_JSON))
@@ -1656,7 +1653,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/projects/" + project.getId() + "/vulnerabilities")
                 .contentType(MediaType.APPLICATION_JSON_VALUE)
                 .content(this.objectMapper.writeValueAsString(vulDtoMaps))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1676,7 +1673,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_linked_project_releases() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/linkedProjects/releases")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .param("page", "0")
                 .param("page_entries", "5")
                 .param("sort", "name,desc")
@@ -1707,7 +1704,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_releases_transitive() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/releases?transitive=true")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1738,7 +1735,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         ));
 
         mockMvc.perform(get("/api/projects/" + project.getId() + "/releases/ecc?transitive=false")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("searchText", "Spring")
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -1770,7 +1767,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                 .willReturn(new User("creator@sw360.org", "DEPT-A"));
 
         mockMvc.perform(get("/api/projects/" + project.getId() + "/releases/ecc?transitive=false")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$._embedded.['sw360:releases'][0].creatorDepartment").value("DEPT-A"))
@@ -1791,7 +1788,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                 .willReturn(new User("nodept@sw360.org", null));
 
         mockMvc.perform(get("/api/projects/" + project.getId() + "/releases/ecc?transitive=false")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$._embedded.['sw360:releases'].length()").value(3))
@@ -1818,7 +1815,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                 .willReturn(new User("other@sw360.org", "DEPT-B"));
 
         mockMvc.perform(get("/api/projects/" + project.getId() + "/releases/ecc?transitive=false")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$._embedded.['sw360:releases'][0].creatorDepartment").value("DEPT-A"))
@@ -1840,7 +1837,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                 .willReturn(new User("creator@sw360.org", "DEPT-A"));
 
         mockMvc.perform(get("/api/projects/" + project.getId() + "/releases/ecc?transitive=false&searchText=5D002")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$._embedded.['sw360:releases'][0].creatorDepartment").value("DEPT-A"));
@@ -1855,7 +1852,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_attachment_info() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/attachments")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1875,7 +1872,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         this.mockMvc
                 .perform(patch("/api/projects/98745/attachment/1234").contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(updateAttachment))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                 requestFields(
@@ -1904,7 +1901,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_attachment() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId() + "/attachments/" + attachment.getAttachmentContentId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept("application/*"))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document());
@@ -1922,7 +1919,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         this.mockMvc.perform(post("/api/projects/" + project.getId() + "/clearingRequest")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(cr))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andDo(this.documentationHandler.document(
                         links(linkWithRel("self").description("The <<resources-projects,Projects resource>>")),
@@ -1974,7 +1971,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         this.mockMvc.perform(post("/api/projects")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(project))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("_embedded.createdBy.email", Matchers.is("admin@sw360.org")))
                 .andDo(this.documentationHandler.document(
@@ -2035,7 +2032,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         this.mockMvc.perform(post("/api/projects/duplicate/" + project.getId())
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(projectReqs))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("_embedded.createdBy.email", Matchers.is("admin@sw360.org")))
                 .andDo(this.documentationHandler.document(
@@ -2086,7 +2083,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         this.mockMvc
                 .perform(patch("/api/projects/"+project.getId()).contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(updateProject))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                 links(linkWithRel("self").description("The <<resources-projects,Projects resource>>")),
@@ -2177,7 +2174,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         this.mockMvc.perform(requestBuilder.contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(projectIds))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andDo(this.documentationHandler.document(
                         responseFields(
@@ -2196,7 +2193,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         this.mockMvc.perform(requestBuilder.contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(usages))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated());
     }
 
@@ -2220,7 +2217,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                           "usageData": {"sourcePackage": {}}
                         }]
                         """.formatted(project.getId()))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("AttachmentUsages updated successfully"));
 
@@ -2246,7 +2243,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         this.mockMvc.perform(put("/api/projects/" + project.getId() + "/attachmentUsage")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(Collections.emptyList()))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk());
 
         Mockito.verify(this.projectServiceMock).deleteAttachmentUsages(List.of(existingUsage));
@@ -2286,7 +2283,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                                 }
                         ]
                         """.formatted(project.getId(), project.getId()))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.message").value("AttachmentUsages updated successfully"))
                 .andExpect(jsonPath("$.warnings[0]").value("invalid usage"));
@@ -2321,7 +2318,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                 .file("file", "@/legacy-attachment.jar".getBytes())
                 .file(attachmentFile)
                 .contentType(MediaType.MULTIPART_FORM_DATA)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword));
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId));
         this.mockMvc.perform(builder).andExpect(status().isOk());
     }
 
@@ -2369,7 +2366,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         this.mockMvc.perform(requestBuilder.contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(subProjectIds))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         responseFields(
@@ -2386,7 +2383,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         this.mockMvc
                 .perform(patch("/api/projects/376576/release/3765276512").contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(updateProjectReleaseRelationship))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                 requestFields(
@@ -2405,7 +2402,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_download_license_info() throws Exception {
         this.mockMvc.perform(get("/api/projects/" + project.getId()+ "/licenseinfo?generatorClassName=XhtmlGenerator&variant=DISCLOSURE&externalIds=portal-id,main-project-id")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .param("module", "licenseInfo")
                 .param("projectId", project.getId())
                 .param("generatorClassName", "XhtmlGenerator")
@@ -2424,7 +2421,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_download_license_info_without_release_version() throws Exception {
         this.mockMvc.perform(get("/api/projects/" + project.getId()+ "/licenseinfo?generatorClassName=XhtmlGenerator&variant=DISCLOSURE&excludeReleaseVersion=true")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept("application/xhtml+xml"))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler
@@ -2442,7 +2439,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_download_license_info_with_all_attachemnts() throws Exception {
         this.mockMvc.perform(get("/api/projects/" + project.getId()+ "/licenseinfo?generatorClassName=XhtmlGenerator&variant=DISCLOSURE&includeAllAttachments=true")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept("application/xhtml+xml"))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler
@@ -2460,7 +2457,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_projects_releases() throws Exception {
         this.mockMvc.perform(get("/api/projects/releases")
-                 .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                 .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                  .queryParam("clearingState", ClearingState.APPROVED.toString())
                  .queryParam("transitive", "false")
                  .queryParam("page", "0")
@@ -2519,7 +2516,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_delete_project() throws Exception {
         mockMvc.perform(delete("/api/projects/" + project.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -2529,7 +2526,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         List<String> orphanedObligationTitles = Arrays.asList("obligation_title");
         mockMvc.perform(patch("/api/projects/" + project8.getId() + "/orphanObligation")
                 .content(this.objectMapper.writeValueAsString(orphanedObligationTitles))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
@@ -2540,7 +2537,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         this.mockMvc.perform(requestBuilder.contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(releaseIds))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))).andExpect(status().isCreated());
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))).andExpect(status().isCreated());
     }
 
     private void link_unlink_packages(MockHttpServletRequestBuilder requestBuilder) throws Exception {
@@ -2552,7 +2549,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         this.mockMvc.perform(requestBuilder.contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(packageIds))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))).andExpect(status().isCreated());
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))).andExpect(status().isCreated());
     }
 
     private void add_patch_releases_with_project_release_relation(MockHttpServletRequestBuilder requestBuilder)
@@ -2567,13 +2564,13 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                 .put("54321", projectReleaseRelationship2).build();
         this.mockMvc.perform(requestBuilder.contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(releaseIdToUsage))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))).andExpect(status().isCreated());
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))).andExpect(status().isCreated());
     }
 
     @Test
     public void should_document_get_my_projects() throws Exception {
         mockMvc.perform(get("/api/projects/myprojects")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("createdBy", "true")
                         .queryParam("moderator", "true")
                         .queryParam("contributor", "true")
@@ -2620,7 +2617,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         MockHttpServletRequestBuilder builder = MockMvcRequestBuilders.post("/api/projects/import/SBOM")
                 .content(file.getBytes())
                 .contentType(MediaType.MULTIPART_FORM_DATA)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("type", "SPDX");
         this.mockMvc.perform(builder).andExpect(status().isOk()).andDo(this.documentationHandler.document());
     }
@@ -2628,7 +2625,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_count() throws Exception {
         this.mockMvc.perform(get("/api/projects/projectcount")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON)
                 .contentType(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -2642,7 +2639,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_license_info_header() throws Exception {
         this.mockMvc.perform(get("/api/projects/licenseInfoHeader")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON)
                         .contentType(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -2655,7 +2652,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_license_clearing_information() throws Exception {
         this.mockMvc.perform(get("/api/projects/" + project.getId()+ "/licenseClearingCount")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON)
                 .contentType(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -2669,7 +2666,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_detail_tab_counts() throws Exception {
         mockMvc.perform(get("/api/projects/" + project8.getId() + "/tabCounts")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON)
                         .contentType(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -2688,7 +2685,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_license_clearing_details_count() throws Exception {
         this.mockMvc.perform(get("/api/projects/" + project.getId()+ "/clearingDetailsCount")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON)
                         .contentType(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -2706,7 +2703,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_create_summary_administration() throws Exception {
         mockMvc.perform(get("/api/projects/" + project.getId()+ "/summaryAdministration")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -2760,7 +2757,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_report() throws Exception {
         mockMvc.perform(get("/api/reports").
-                header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("withlinkedreleases", "true")
                 .queryParam("module", "projects")
                 .queryParam("excludeReleaseVersion", "false")
@@ -2779,7 +2776,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_licenseclearing_spreadsheet() throws Exception {
         mockMvc.perform(get("/api/reports")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("withlinkedreleases", "true")
                         .queryParam("module", "projects")
                         .queryParam("projectId", project.getId())
@@ -2799,7 +2796,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_export_project_create_clearing_request() throws Exception{
         mockMvc.perform(get("/api/reports")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .param("module", "exportCreateProjectClearingReport")
                         .param("projectId", project.getId())
                         .param("generatorClassName", "DocxGenerator")
@@ -2824,7 +2821,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         MockHttpServletRequestBuilder builder = MockMvcRequestBuilders.post("/api/projects/import/SBOM")
                 .content(file.getBytes())
                 .contentType(MediaType.MULTIPART_FORM_DATA)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("type", "CycloneDX");
         this.mockMvc.perform(builder).andExpect(status().isOk()).andDo(this.documentationHandler.document());
     }
@@ -2836,7 +2833,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                 .content(file.getBytes())
                 .contentType(MediaType.MULTIPART_FORM_DATA)
                 .queryParam("doNotReplacePackageAndRelease", "false")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword));
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId));
         this.mockMvc.perform(builder).andExpect(status().isOk()).andDo(this.documentationHandler.document());
     }
 
@@ -2844,12 +2841,12 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     public void should_document_get_project_with_dependencies_network() throws Exception {
         if (!SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
             mockMvc.perform(get("/api/projects/network/" + project.getId())
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isInternalServerError());
         } else {
             mockMvc.perform(get("/api/projects/network/" + project.getId())
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isOk())
                     .andDo(this.documentationHandler.document(
@@ -2948,13 +2945,13 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
             this.mockMvc.perform(post("/api/projects/network")
                             .contentType(MediaTypes.HAL_JSON)
                             .content(this.objectMapper.writeValueAsString(project))
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                     .andExpect(status().isInternalServerError());
         } else {
             this.mockMvc.perform(post("/api/projects/network")
                             .contentType(MediaTypes.HAL_JSON)
                             .content(this.objectMapper.writeValueAsString(project))
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                     .andExpect(status().isCreated())
                     .andExpect(jsonPath("_embedded.createdBy.email", Matchers.is("admin@sw360.org")))
                     .andDo(this.documentationHandler.document(
@@ -3005,13 +3002,13 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
             this.mockMvc
                     .perform(patch("/api/projects/network/376576").contentType(MediaTypes.HAL_JSON)
                             .content(this.objectMapper.writeValueAsString(updateProject))
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isInternalServerError());
         } else {
             this.mockMvc
                     .perform(patch("/api/projects/network/376576").contentType(MediaTypes.HAL_JSON)
                             .content(this.objectMapper.writeValueAsString(updateProject))
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isOk())
                     .andDo(this.documentationHandler.document(
                             links(linkWithRel("self").description("The <<resources-projects,Projects resource>>")),
@@ -3135,12 +3132,12 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                 .willReturn(List.of(subProjectView, rootReleaseView, leafReleaseView));
         if (!SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
             mockMvc.perform(get("/api/projects/network/" + project.getId() + "/listView")
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON)
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON)
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isInternalServerError());
         } else {
             mockMvc.perform(get("/api/projects/network/" + project.getId() + "/listView")
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON)
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON)
                             .accept(MediaTypes.HAL_JSON))
                             .andExpect(status().isOk());
         }
@@ -3171,12 +3168,12 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         if (!SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
             mockMvc.perform(get("/api/projects/network/888888/linkedReleases")
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isInternalServerError());
         } else {
             mockMvc.perform(get("/api/projects/network/888888/linkedReleases")
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isOk());
         }
@@ -3231,14 +3228,14 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
             this.mockMvc
                     .perform(get("/api/projects/network/"+project.getId()+"/linkedResources")
                             .param("transitive", "false")
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                     .andExpect(status().isInternalServerError());
         } else {
             this.mockMvc
                     .perform(
                             get("/api/projects/network/"+project.getId()+ "/linkedResources")
                                     .param("transitive", "false")
-                                    .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                                    .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isOk())
                     .andDo(this.documentationHandler.document(
@@ -3288,13 +3285,13 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         if (!SW360Constants.ENABLE_FLEXIBLE_PROJECT_RELEASE_RELATIONSHIP) {
             this.mockMvc
                     .perform(get("/api/projects/network/" + project.getId() + "/releases?path=0->1")
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                     .andExpect(status().isInternalServerError());
         } else {
             this.mockMvc
                     .perform(
                             get("/api/projects/network/" + project.getId() + "/releases?path=0")
-                                    .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                                    .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                                     .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isOk())
                     .andDo(this.documentationHandler.document(
@@ -3330,7 +3327,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
     @Test
     public void should_document_get_resource_source_bundle() throws Exception {
-        mockMvc.perform(get("/api/reports").header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+        mockMvc.perform(get("/api/reports").header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .param("module", "licenseResourceBundle").param("projectId", project.getId())
                 .param("withSubProject", "true").accept(MediaTypes.HAL_JSON)).andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(queryParameters(
@@ -3344,7 +3341,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_linked_releases_of_linked_projects() throws Exception {
         mockMvc.perform(get("/api/projects/888888/subProjects/releases")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -3394,14 +3391,14 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
                             .contentType(MediaTypes.HAL_JSON)
                             .accept(MediaTypes.HAL_JSON_VALUE)
                             .content(jsonData)
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                     .andExpect(status().isInternalServerError());
         } else {
             mockMvc.perform(post("/api/projects/network/compareDefaultNetwork")
                             .contentType(MediaTypes.HAL_JSON)
                             .accept(MediaTypes.HAL_JSON_VALUE)
                             .content(jsonData)
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                     .andExpect(status().isOk());
         }
     }
@@ -3440,14 +3437,14 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
             this.mockMvc
                     .perform(post("/api/projects/network/duplicate/376576").contentType(MediaTypes.HAL_JSON)
                             .content(this.objectMapper.writeValueAsString(newProject))
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isInternalServerError());
         } else {
             this.mockMvc
                     .perform(post("/api/projects/network/duplicate/376576").contentType(MediaTypes.HAL_JSON)
                             .content(this.objectMapper.writeValueAsString(newProject))
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isCreated())
                     .andDo(this.documentationHandler.document(
@@ -3481,7 +3478,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_project_release_with_ecc_spreadsheet() throws Exception {
         mockMvc.perform(get("/api/reports")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .param("mimetype", "xlsx")
                         .param("module", SW360Constants.PROJECT_RELEASE_SPREADSHEET_WITH_ECCINFO)
                         .param("projectId", project.getId())
@@ -3498,7 +3495,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_projects_by_advance_search() throws Exception {
         mockMvc.perform(get("/api/projects")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("projectType", project.getProjectType().toString())
                         .queryParam("createdOn", project.getCreatedOn())
                         .queryParam("version", project.getVersion())
@@ -3567,7 +3564,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
         given(this.projectServiceMock.getProjectForUserById(eq(project.getId()), any())).willReturn(sw360Project);
 
         mockMvc.perform(get("/api/projects/" + project.getId() + "/packages")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON)).andExpect(status().isOk());
     }
 
@@ -3580,7 +3577,7 @@ public class ProjectSpecTest extends TestRestDocsSpecBase {
 
         MockHttpServletRequestBuilder requestBuilder = post("/api/projects/" + projectId + "/addLinkedReleasesLicenses")
                 .contentType(MediaType.APPLICATION_JSON)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword));
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId));
         this.mockMvc.perform(requestBuilder).andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         responseFields(

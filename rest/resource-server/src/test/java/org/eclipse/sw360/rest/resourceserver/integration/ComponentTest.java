@@ -1266,8 +1266,6 @@ public class ComponentTest extends TestIntegrationBase {
     }
 
     private ResponseEntity<String> luceneGet(String path) throws IOException {
-        // Re-apply auth mock defensively to avoid cross-test mock contamination in CI.
-        setupMockerUser();
         HttpHeaders headers = getHeaders(port);
         return new TestRestTemplate().exchange(
                 "http://localhost:" + port + path, HttpMethod.GET,

@@ -45,9 +45,6 @@ public class ChangeLogSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private final List<String> docType = List.of(new Project().getType(), new Component().getType(),
             new Release().getType(), new ObligationList().getType(), new AttachmentContent().getType(),
             new ModerationRequest().getType());
@@ -110,7 +107,7 @@ public class ChangeLogSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_changelog_by_documentid() throws Exception {
         mockMvc.perform(get("/api/changelog/document/4567")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .queryParam("sort", "changeTimestamp,asc")

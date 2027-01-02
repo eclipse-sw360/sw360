@@ -49,9 +49,6 @@ public class ObligationSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private Obligation obligation;
 
     @BeforeEach
@@ -100,7 +97,7 @@ public class ObligationSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_obligations() throws Exception {
         mockMvc.perform(get("/api/obligations")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .param("page", "0")
                 .param("page_entries", "5")
                 .accept(MediaTypes.HAL_JSON))
@@ -131,7 +128,7 @@ public class ObligationSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_obligation() throws Exception {
         mockMvc.perform(get("/api/obligations/" + obligation.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -159,7 +156,7 @@ public class ObligationSpecTest extends TestRestDocsSpecBase {
         this.mockMvc.perform(post("/api/obligations")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(obligation))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("text", Matchers.is("This is the text of my Test Obligation")))
                 .andDo(this.documentationHandler.document(
@@ -182,7 +179,7 @@ public class ObligationSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_delete_obligations() throws Exception {
         mockMvc.perform(delete("/api/obligations/" + obligation.getId() + ",1234,5678")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isMultiStatus())
                 .andDo(this.documentationHandler.document(
