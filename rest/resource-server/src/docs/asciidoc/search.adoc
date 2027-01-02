@@ -19,6 +19,36 @@ The search resource is used get the search result
 
 A `GET` request will list all the search results based on the search text and type
 
+====== Search text and type filters
+
+The `searchText` parameter supplies the search terms. The optional
+`typeMasks` parameter limits the resource types returned. Supported values
+include `project`, `component`, `release`, `license`, `obligation`,
+`user`, `vendor` and `document`.
+
+For example, to search component names for `android support`:
+
+[source,http]
+----
+GET /api/search?searchText=android%20support&typeMasks=component
+----
+
+Without a type filter, the search can include matches in the full document.
+For component searches without the `document` mask, matching is restricted
+to the component name. Other resource types use their corresponding display
+name or title fields where applicable.
+
+Quoted input can be handled differently from unquoted input by the search
+backend. To send a quoted value, URL-encode the quotation marks:
+
+[source,http]
+----
+GET /api/search?searchText=%22android%20support%22&typeMasks=component
+----
+
+Matching depends on the search mode and index. Quotation marks do not
+guarantee identical behavior across all search modes.
+
 ===== Request parameter
 include::{snippets}/should_document_get_searchresult/query-parameters.adoc[]
 
