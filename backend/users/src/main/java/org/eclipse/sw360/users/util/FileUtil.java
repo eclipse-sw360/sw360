@@ -60,13 +60,13 @@ public class FileUtil {
             }
             writer.newLine();
         } catch (IOException e) {
-            log.error("Write log to file failed!", e.getMessage());
+            log.error("Write log to file failed!", e);
         } finally {
             try {
                 if (writer != null) writer.close();
                 if (fileWriter != null) fileWriter.close();
             } catch (IOException e) {
-                log.error("Close file failed!" ,e.getMessage());
+                log.error("Close file failed!", e);
             }
         }
     }
@@ -93,7 +93,7 @@ public class FileUtil {
         try {
             contentLog = Files.readAllLines(path);
         } catch (IOException e) {
-            log.error("Read file log failed!" ,e.getMessage());
+            log.error("Read file log failed!", e);
             throw new SW360Exception("Read file log failed!");
         }
         return contentLog;

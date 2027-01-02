@@ -95,7 +95,7 @@ public class ReadFileDepartmentConfig {
             try {
                 if (writer != null) writer.close();
             } catch (IOException e) {
-                log.info("Error close the file!" , e.getMessage());
+                log.info("Error close the file!", e);
             }
         }
     }
@@ -121,7 +121,7 @@ public class ReadFileDepartmentConfig {
             try {
                 if (writer != null) writer.close();
             } catch (IOException e) {
-                log.info("Error close the file!" ,e.getMessage());
+                log.info("Error close the file!", e);
             }
         }
     }
