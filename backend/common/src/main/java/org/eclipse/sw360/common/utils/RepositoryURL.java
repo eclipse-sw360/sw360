@@ -41,6 +41,11 @@ public class RepositoryURL {
         }
         String formatString = KNOWN_VCS_HOSTS.get(host);
 
+        if (formatString == null) {
+            log.error("No VCS url format configured for host {}", host);
+            return null;
+        }
+
         int paramCount = formatString.split("%s", -1).length - 1;
 
         List<String> extractedParams = new ArrayList<>();
@@ -62,13 +67,23 @@ public class RepositoryURL {
     }
 
     public static String sanitizeVCSByHost(String vcs, String host) {
-        vcs = "https://"+vcs.substring(vcs.indexOf(host));
+        int hostIndex = vcs.toLowerCase().indexOf(host.toLowerCase());
+
+        if (hostIndex < 0) {
+            return vcs;
+        }
+
+        vcs = "https://"+vcs.substring(hostIndex);
 
         try {
             URI uri = URI.create(vcs);
             String[] urlParts = uri.getPath().split("/");
 
             String formattedUrl = formatVCSUrl(host, urlParts);
+
+            if (formattedUrl == null) {
+                return vcs;
+            }
 
             return formattedUrl.endsWith("/") ? formattedUrl.substring(0, formattedUrl.length() - 1) : formattedUrl;
 
