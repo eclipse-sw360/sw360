@@ -299,15 +299,15 @@ public class OSADLObligationConnector extends ObligationConnector {
 	}
 
 	private String getActions(String text) {
-		if (text.contains("OR")) {
-			List<String> words = Arrays.asList(text.split(" "));
-			List<Integer> ORpos = new ArrayList<>();
-			for (int i = 0; i < words.size(); i++) {
-				if (words.get(i).equals("OR")) {
-					ORpos.add(i);
-				}
+		List<String> words = Arrays.asList(text.split(" "));
+		List<Integer> ORpos = new ArrayList<>();
+		for (int i = 0; i < words.size(); i++) {
+			if (words.get(i).equals("OR")) {
+				ORpos.add(i);
 			}
+		}
 
+		if (!ORpos.isEmpty()) {
 			if (ORpos.getFirst() != 1) {
 				return text.split(" ")[0];
 			} else {
