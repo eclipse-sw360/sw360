@@ -423,8 +423,6 @@ public class ModerationRequestTest extends TestIntegrationBase {
                 .setSecondaryDepartmentsAndRoles(secondaryRoles);
         HttpHeaders headers = getHeaders(port);
         for (ProjectClearingState state : List.of(ProjectClearingState.OPEN, ProjectClearingState.CLOSED)) {
-            // Authentication erases the password on the previously returned mock user.
-            setupMockerUser();
             Project project = new Project().setId("P-1").setBusinessUnit("DE PT BU")
                     .setCreatedBy("another-user@sw360.org").setVisbility(Visibility.EVERYONE).setClearingState(state);
             given(projectServiceMock.getProjectForUserById(anyString(), any())).willReturn(project);

@@ -46,9 +46,6 @@ public class AttachmentSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private Attachment attachment, attachment1;
 
     @BeforeEach
@@ -90,7 +87,7 @@ public class AttachmentSpecTest extends TestRestDocsSpecBase {
         release.setVersion("4.3.4");
         release.setCreatedOn("2016-12-18");
         release.setCreatedBy("admin@sw360.org");
-        release.setModerators(new HashSet<>(Arrays.asList(testUserId, testUserPassword)));
+        release.setModerators(new HashSet<>(Arrays.asList(testUserId)));
         release.setComponentId("678dstzd8");
         release.setClearingState(ClearingState.APPROVED);
 
@@ -117,7 +114,7 @@ public class AttachmentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_attachment() throws Exception {
         mockMvc.perform(get("/api/attachments/" + attachment.getAttachmentContentId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -148,7 +145,7 @@ public class AttachmentSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_attachments_by_sha1() throws Exception {
         mockMvc.perform(get("/api/attachments?sha1=da373e491d3863477568896089ee9457bc316783")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         links(linkWithRel("curies").description("Curies are used for online documentation")),
@@ -165,14 +162,14 @@ public class AttachmentSpecTest extends TestRestDocsSpecBase {
         var builder = MockMvcRequestBuilders.multipart("/api/attachments")
                 .file("files", "@/bom.spdx.rdf".getBytes())
                 .contentType(MediaType.MULTIPART_FORM_DATA)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword));
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId));
         this.mockMvc.perform(builder).andExpect(status().isOk()).andDo(this.documentationHandler.document());
     }
 
     @Test
     public void should_return_400_when_sha1_parameter_is_missing() throws Exception {
         mockMvc.perform(get("/api/attachments")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isBadRequest());
     }

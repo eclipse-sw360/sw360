@@ -43,9 +43,6 @@ public class VendorSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private Vendor vendor;
     private Vendor vendor3;
 
@@ -113,7 +110,7 @@ public class VendorSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_vendors() throws Exception {
         mockMvc.perform(get("/api/vendors")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .accept(MediaTypes.HAL_JSON))
@@ -145,7 +142,7 @@ public class VendorSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_vendor() throws Exception {
         mockMvc.perform(get("/api/vendors/" + vendor.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -163,7 +160,7 @@ public class VendorSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_vendor_releases() throws Exception {
         mockMvc.perform(get("/api/vendors/" + vendor.getId() + "/releases")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -182,7 +179,7 @@ public class VendorSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_delete_vendor() throws Exception {
         mockMvc.perform(delete("/api/vendors/" + vendor.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -196,7 +193,7 @@ public class VendorSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(post("/api/vendors")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(vendor))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andDo(this.documentationHandler.document(
                         links(
@@ -224,7 +221,7 @@ public class VendorSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/vendors/" + vendor3.getId())
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(updateVendor))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -232,7 +229,7 @@ public class VendorSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_export_vendor() throws Exception{
         mockMvc.perform(get("/api/vendors/exportVendorDetails")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document());
@@ -243,7 +240,7 @@ public class VendorSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/vendors/mergeVendors")
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(vendor))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .param("mergeTargetId", "87654321")
                         .param("mergeSourceId", "17653524")
                         .accept(MediaTypes.HAL_JSON))

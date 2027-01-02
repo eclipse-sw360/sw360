@@ -42,9 +42,6 @@ public class FossologySpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     @BeforeEach
     public void before() throws TException, IOException,TTransportException {
         fossologyClient = mock(FossologyService.Iface.class);
@@ -67,7 +64,7 @@ public class FossologySpecTest extends TestRestDocsSpecBase {
         myMap.put("folderId", "1");
         myMap.put("token", "hdshj2341.@");
         mockMvc.perform(post("/api/fossology/saveConfig")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .contentType(MediaType.APPLICATION_JSON_VALUE)
                 .content(this.objectMapper.writeValueAsString(myMap))
                 .accept(MediaTypes.HAL_JSON))
@@ -78,7 +75,7 @@ public class FossologySpecTest extends TestRestDocsSpecBase {
     public void should_document_check_server_configuration() throws Exception {
         mockMvc.perform(get("/api/fossology/reServerConnection")
                 .contentType(MediaTypes.HAL_JSON)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk());
     }
 
@@ -92,7 +89,7 @@ public class FossologySpecTest extends TestRestDocsSpecBase {
 
         mockMvc.perform(get("/api/fossology/configData")
                 .contentType(MediaTypes.HAL_JSON)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isTokenSet").value(true))
                 .andExpect(jsonPath("$.url").value("http://localhost:8000/url"))

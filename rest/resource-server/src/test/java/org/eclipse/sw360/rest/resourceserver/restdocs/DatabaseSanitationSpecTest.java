@@ -17,14 +17,10 @@ import org.eclipse.sw360.datahandler.thrift.components.Release;
 import org.eclipse.sw360.datahandler.thrift.projects.Project;
 import org.eclipse.sw360.datahandler.thrift.users.User;
 import org.eclipse.sw360.rest.resourceserver.TestHelper;
-import org.eclipse.sw360.rest.common.security.Sw360GrantedAuthority;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.hateoas.MediaTypes;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -34,7 +30,6 @@ import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -42,16 +37,10 @@ public class DatabaseSanitationSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private Component component,component1;
     private Release release,release1;
     private Project project, project1;
     private Attachment attachment,attachment1 ;
-
-    @Autowired
-    private PasswordEncoder encoder;
 
     @BeforeEach
     public void before() throws TException, IOException {
@@ -123,13 +112,12 @@ public class DatabaseSanitationSpecTest extends TestRestDocsSpecBase {
         responseMap.put("duplicateProjects", projectResponse);
         given(this.sanitationService.duplicateIdentifiers(any())).willReturn(responseMap);
 
-        when(sw360CustomUserDetailsService.loadUserByUsername("admin@sw360.org")).thenReturn(new org.springframework.security.core.userdetails.User("admin@sw360.org", encoder.encode("12345"), List.of(new SimpleGrantedAuthority(Sw360GrantedAuthority.ADMIN.getAuthority()))));
     }
 
     @Test
     public void should_document_search_duplicate() throws Exception {
         mockMvc.perform(get("/api/databaseSanitation/searchDuplicate")
-         .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+         .header("Authorization", TestHelper.generateAuthHeader(testUserId))
          .accept(MediaTypes.HAL_JSON))
          .andExpect(status().isOk()).andDo(this.documentationHandler.document());
     }

@@ -36,9 +36,6 @@ public class ImportExportSpec extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private RequestSummary requestSummary = new RequestSummary();
 
     @BeforeEach
@@ -66,7 +63,7 @@ public class ImportExportSpec extends TestRestDocsSpecBase {
     @Test
     public void should_document_upload_component_file() throws Exception {
         MockMultipartFile file = new MockMultipartFile("componentFile","file=@/bom.spdx.rdf".getBytes());
-        String accessToken = TestHelper.generateAuthHeader(testUserId, testUserPassword);
+        String accessToken = TestHelper.generateAuthHeader(testUserId);
         var builder = MockMvcRequestBuilders.multipart("/api/importExport/uploadComponent")
                 .file(file)
                 .header("Authorization", accessToken)
@@ -77,7 +74,7 @@ public class ImportExportSpec extends TestRestDocsSpecBase {
     @Test
     public void should_document_upload_release_link_file() throws Exception {
         MockMultipartFile file = new MockMultipartFile("releaseFile","file=@/bom.spdx.rdf".getBytes());
-        String accessToken = TestHelper.generateAuthHeader(testUserId, testUserPassword);
+        String accessToken = TestHelper.generateAuthHeader(testUserId);
         var builder = MockMvcRequestBuilders.multipart("/api/importExport/uploadRelease")
                 .file(file)
                 .header("Authorization", accessToken)
@@ -88,7 +85,7 @@ public class ImportExportSpec extends TestRestDocsSpecBase {
     @Test
     public void should_document_upload_component_attachment_file() throws Exception {
         MockMultipartFile file = new MockMultipartFile("attachmentFile","file=@/bom.spdx.rdf".getBytes());
-        String accessToken = TestHelper.generateAuthHeader(testUserId, testUserPassword);
+        String accessToken = TestHelper.generateAuthHeader(testUserId);
         var builder = MockMvcRequestBuilders.multipart("/api/importExport/componentAttachment")
                 .file(file)
                 .header("Authorization", accessToken)

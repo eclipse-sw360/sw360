@@ -53,9 +53,6 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private Package package1;
     private Package package2;
     private Package package3;
@@ -167,7 +164,7 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_packages() throws Exception {
         mockMvc.perform(get("/api/packages")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .queryParam("sort", "name,desc")
@@ -201,7 +198,7 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_packages_with_all_details() throws Exception {
         mockMvc.perform(get("/api/packages")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("allDetails", "true")
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
@@ -248,7 +245,7 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_package() throws Exception {
         mockMvc.perform(get("/api/packages/" + package1.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -279,7 +276,7 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_search_packages() throws Exception {
         mockMvc.perform(get("/api/packages")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("name", package1.getName())
                 .queryParam("version", package1.getVersion())
                 .queryParam("packageManager", package1.getPackageManager().toString())
@@ -321,7 +318,7 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_search_packages_by_name() throws Exception {
         mockMvc.perform(get("/api/packages")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("name", package1.getName())
                         .queryParam("packageManager", PackageManager.NPM.toString())
                 .queryParam("page", "0")
@@ -374,7 +371,7 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
                 post("/api/packages")
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(pkg))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("_embedded.createdBy.email", Matchers.is("admin@sw360.org")))
                 .andDo(this.documentationHandler.document(
@@ -416,7 +413,7 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/packages/" + package1.getId())
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(updatePackage))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -446,7 +443,7 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_delete_package() throws Exception {
         mockMvc.perform(delete("/api/packages/" + package1.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -459,7 +456,7 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
         given(projectServiceMock.getProjectCountByPackageId(packageId)).willReturn(projectCount);
 
         mockMvc.perform(get("/api/packages/" + packageId + "/usage")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -477,7 +474,7 @@ public class PackageSpecTest extends TestRestDocsSpecBase {
                 .willThrow(new ResourceNotFoundException("Could not find package with id: " + packageId));
 
         mockMvc.perform(get("/api/packages/" + packageId + "/usage")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isNotFound());
     }

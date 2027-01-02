@@ -1965,7 +1965,6 @@ public class ProjectTest extends TestIntegrationBase {
         for (Map.Entry<String, Integer> testCase : Map.of(
                 "withCliAttachment", 2, "withSourceAttachment", 2, "withoutSourceAttachment", 2,
                 "withAttachment", 2, "withoutAttachment", 1, "unknownFilter", 3).entrySet()) {
-            setupMockerUser();
             clearInvocations(projectServiceMock, releaseServiceMock);
             assertAttachmentFilter(testCase.getKey(), testCase.getValue());
         }

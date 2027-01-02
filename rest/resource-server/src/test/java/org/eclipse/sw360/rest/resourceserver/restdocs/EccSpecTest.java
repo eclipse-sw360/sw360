@@ -43,9 +43,6 @@ public class EccSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private Release rel1;
     private Release rel2;
 
@@ -112,7 +109,7 @@ public class EccSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_ecc() throws Exception {
         mockMvc.perform(get("/api/ecc")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .queryParam("sort", "name,desc")
@@ -157,7 +154,7 @@ public class EccSpecTest extends TestRestDocsSpecBase {
                 + "}";
 
         mockMvc.perform(patch("/api/ecc/{releaseId}", rel1.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(eccBody)
                 .accept(MediaTypes.HAL_JSON))

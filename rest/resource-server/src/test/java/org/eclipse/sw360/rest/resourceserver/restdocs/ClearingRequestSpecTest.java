@@ -44,9 +44,6 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     ClearingRequest clearingRequest = new ClearingRequest();
     ClearingRequest cr1 = new ClearingRequest();
     ClearingRequest cr2 = new ClearingRequest();
@@ -213,7 +210,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_clearingrequest() throws Exception {
         mockMvc.perform(get("/api/clearingrequest/CR-101")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -248,7 +245,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_clearingrequest_by_projectid() throws Exception {
         mockMvc.perform(get("/api/clearingrequest/project/543210")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -283,7 +280,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_clearingrequests() throws Exception {
         mockMvc.perform(get("/api/clearingrequests")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -315,7 +312,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_clearingrequests_by_status() throws Exception {
         mockMvc.perform(get("/api/clearingrequests")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("status", "NEW")
                 .queryParam("page", "0")
                 .queryParam("page_entries", "2")
@@ -354,7 +351,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_clearingrequests_by_date_range() throws Exception {
         mockMvc.perform(get("/api/clearingrequests")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("dateField", "requestedClearingDate")
                 .queryParam("fromDate", "2020-09-01")
                 .queryParam("toDate", "2020-09-30")
@@ -398,7 +395,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_clearingrequests_by_group() throws Exception {
         mockMvc.perform(get("/api/clearingrequests")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("group", "DEPT")
                 .queryParam("page", "0")
                 .queryParam("page_entries", "2")
@@ -439,7 +436,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_clearingrequests_by_relative_date_range() throws Exception {
         mockMvc.perform(get("/api/clearingrequests")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("dateField", "createdOn")
                 .queryParam("days", "-30")
                 .queryParam("page", "0")
@@ -460,7 +457,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_reject_invalid_date_field() throws Exception {
         mockMvc.perform(get("/api/clearingrequests")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("dateField", "notADateField")
                 .queryParam("days", "-7")
                 .accept(MediaTypes.HAL_JSON))
@@ -470,7 +467,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_reject_days_combined_with_explicit_range() throws Exception {
         mockMvc.perform(get("/api/clearingrequests")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("dateField", "createdOn")
                 .queryParam("days", "-7")
                 .queryParam("fromDate", "2020-09-01")
@@ -481,7 +478,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_reject_malformed_date() throws Exception {
         mockMvc.perform(get("/api/clearingrequests")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("dateField", "createdOn")
                 .queryParam("fromDate", "01-09-2020")
                 .accept(MediaTypes.HAL_JSON))
@@ -491,7 +488,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_reject_from_date_after_to_date() throws Exception {
         mockMvc.perform(get("/api/clearingrequests")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("dateField", "createdOn")
                 .queryParam("fromDate", "2020-09-30")
                 .queryParam("toDate", "2020-09-01")
@@ -502,7 +499,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_reject_future_range_on_created_on() throws Exception {
         mockMvc.perform(get("/api/clearingrequests")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("dateField", "createdOn")
                 .queryParam("days", "30")
                 .accept(MediaTypes.HAL_JSON))
@@ -512,7 +509,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_comments_by_clearing_request_id() throws Exception {
         mockMvc.perform(get("/api/clearingrequest/" + clearingRequest.getId() +"/comments")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .queryParam("page", "0")
                         .queryParam("page_entries", "5")
                         .queryParam("sort", "commentedOn,desc")
@@ -543,7 +540,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
     public void should_add_comment_to_clearing_request() throws Exception {
         Map<String, Object> comment = new LinkedHashMap<>();
         comment.put("text", "comment text 1");
-        String accessToken = TestHelper.generateAuthHeader(testUserId, testUserPassword);
+        String accessToken = TestHelper.generateAuthHeader(testUserId);
 
         this.mockMvc.perform(
                         post("/api/clearingrequest/" + clearingRequest.getId() + "/comments")
@@ -574,7 +571,7 @@ public class ClearingRequestSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/clearingrequest/" + clearingRequest.getId())
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(updateClearingRequest))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(

@@ -39,9 +39,6 @@ public class AttachmentCleanUpSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private RequestSummary requestSummary = new RequestSummary();
 
     ComponentService.Iface componentClient;
@@ -69,7 +66,7 @@ public class AttachmentCleanUpSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_cleanup_all_attachment() throws Exception {
         mockMvc.perform(delete("/api/attachmentCleanUp/deleteAll")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
         .andExpect(status().isOk());
     }

@@ -35,13 +35,10 @@ public class ApiSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     @Test
     public void should_document_headers() throws Exception {
         this.mockMvc.perform(RestDocumentationRequestBuilders.get("/api")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .header("Accept", MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -55,7 +52,7 @@ public class ApiSpecTest extends TestRestDocsSpecBase {
                 post("/api/projects")
                         .contentType(MediaTypes.HAL_JSON)
                         .content("{")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isBadRequest())
                 .andDo(this.documentationHandler.document(
                         responseFields(
@@ -88,14 +85,14 @@ public class ApiSpecTest extends TestRestDocsSpecBase {
                 post("/api/endpoint_not_found")
                         .contentType(MediaTypes.HAL_JSON)
                         .content("{}")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     public void should_document_error_method_not_allowed() throws Exception {
         this.mockMvc.perform(RestDocumentationRequestBuilders.delete("/api")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isMethodNotAllowed())
                 .andDo(this.documentationHandler.document(
                         responseFields(
@@ -111,7 +108,7 @@ public class ApiSpecTest extends TestRestDocsSpecBase {
                 post("/api/projects")
                         .contentType(MediaType.APPLICATION_XML)
                         .content("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isUnsupportedMediaType())
                 .andDo(this.documentationHandler.document(
                         responseFields(
@@ -125,7 +122,7 @@ public class ApiSpecTest extends TestRestDocsSpecBase {
     public void should_document_error_internal_error() throws Exception {
         given(this.projectServiceMock.getProjectForUserById(anyString(), any())).willThrow(new ResourceNotFoundException("Requested Project Not Found"));
         this.mockMvc.perform(RestDocumentationRequestBuilders.get("/api/projects/12321")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isNotFound())
                 .andDo(this.documentationHandler.document(
                         responseFields(
@@ -138,7 +135,7 @@ public class ApiSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_index() throws Exception {
         this.mockMvc.perform(get("/api")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(

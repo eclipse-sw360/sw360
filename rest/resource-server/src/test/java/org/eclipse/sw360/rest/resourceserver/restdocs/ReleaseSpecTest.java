@@ -87,9 +87,6 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Value("${sw360.test-user-id}")
     private String testUserId;
 
-    @Value("${sw360.test-user-password}")
-    private String testUserPassword;
-
     private Release release, release3, releaseTest, release5, releaseSpdx;
     private Attachment attachment;
     Component component;
@@ -641,7 +638,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_releases() throws Exception {
         mockMvc.perform(get("/api/releases")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("page", "0")
                 .queryParam("page_entries", "5")
                 .queryParam("sort", "name,desc")
@@ -674,7 +671,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_release_all_details() throws Exception {
         mockMvc.perform(get("/api/releases?allDetails=true")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -728,7 +725,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_releases_by_lucene_search() throws Exception {
         mockMvc.perform(get("/api/releases")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .queryParam("name", release.getName())
                 .queryParam("luceneSearch", "true")
                 .queryParam("page", "0")
@@ -765,7 +762,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_releases_with_fields() throws Exception {
         mockMvc.perform(get("/api/releases?fields=cpeId,releaseDate")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -792,7 +789,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_recent_releases() throws Exception {
         mockMvc.perform(get("/api/releases/recentReleases")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -820,7 +817,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
                           "ids": ["987456", "3765276512", "987456", "missing-release"]
                         }
                         """)
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -841,7 +838,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_releases_by_name() throws Exception {
         mockMvc.perform(get("/api/releases?name=" + release.getName())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         links(
@@ -865,7 +862,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_release() throws Exception {
         mockMvc.perform(get("/api/releases/" + release.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -914,7 +911,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_delete_releases() throws Exception {
         mockMvc.perform(delete("/api/releases/" + release.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isMultiStatus())
                 .andDo(this.documentationHandler.document(
@@ -928,7 +925,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_usedbyresource_for_release() throws Exception {
         mockMvc.perform(get("/api/releases/usedBy/" + release.getId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -970,7 +967,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/releases/" + releaseId)
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(updateRelease))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(documentReleaseProperties());
@@ -1126,7 +1123,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
             mockMvc.perform(patch("/api/releases/" + releaseSpdx.getId() + "/spdx")
                             .contentType(MediaTypes.HAL_JSON)
                             .content(this.objectMapper.writeValueAsString(updateSPDX))
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isOk())
                     .andDo(this.documentationHandler.document(
@@ -1151,7 +1148,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_release_attachment_info() throws Exception {
         mockMvc.perform(get("/api/releases/" + release.getId() + "/attachments")
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1181,7 +1178,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
         this.mockMvc
                 .perform(patch("/api/releases/98745/attachment/1234").contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(updateAttachment))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                 requestFields(
@@ -1210,7 +1207,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_release_attachment() throws Exception {
         mockMvc.perform(get("/api/releases/" + release.getId() + "/attachments/" + attachment.getAttachmentContentId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept("application/*"))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document());
@@ -1219,7 +1216,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_release_attachment_bundle() throws Exception {
         mockMvc.perform(get("/api/releases/" + release.getId() + "/attachments/download")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept("application/*"))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document());
@@ -1232,7 +1229,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(get("/api/releases/searchByExternalIds?mainline-id-component=1432&mainline-id-component=4876")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(externalIds))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         links(
@@ -1260,7 +1257,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
                         .queryParam("recentReleasesWithoutClearing", "true")
                         .queryParam("page", "0")
                         .queryParam("page_entries", "5")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1291,7 +1288,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_releases_by_isNewClearingWithSourceAvailable_filter() throws Exception {
         mockMvc.perform(get("/api/releases?isNewClearingWithSourceAvailable=" + true)
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         links(
@@ -1317,7 +1314,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     public void should_document_trigger_fossology_process() throws Exception {
         mockMvc.perform(
                 get("/api/releases/" + release3.getId() + "/triggerFossologyProcess?uploadDescription=uploadDescription&markFossologyProcessOutdated=false")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(responseFields(
 //                        fieldWithPath("content.message").description(
@@ -1330,7 +1327,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_check_fossology_process_status() throws Exception {
         mockMvc.perform(get("/api/releases/" + release3.getId() + "/checkFossologyProcessStatus").header("Authorization",
-                TestHelper.generateAuthHeader(testUserId, testUserPassword))).andExpect(status().isOk())
+                TestHelper.generateAuthHeader(testUserId))).andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(responseFields(
                         fieldWithPath("status").description("The status of triggered FOSSology, possible values are: " + Arrays.asList(RequestStatus.SUCCESS, RequestStatus.FAILURE, RequestStatus.PROCESSING)),
                         fieldWithPath("fossologyProcessInfo")
@@ -1371,7 +1368,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
         this.mockMvc.perform(post("/api/releases")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(release))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isCreated())
                 .andDo(this.documentationHandler.document(
                         requestFields(
@@ -1394,7 +1391,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_releases_by_sha1() throws Exception {
         mockMvc.perform(get("/api/releases?sha1=" + attachmentSha1)
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)).accept(MediaTypes.HAL_JSON))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)).accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         links(
@@ -1419,7 +1416,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_delete_release_attachment() throws Exception {
         mockMvc.perform(delete("/api/releases/" + release.getId() + "/attachments/" + attachment.getAttachmentContentId())
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(documentReleaseProperties());
@@ -1433,7 +1430,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(post("/api/releases/" + release.getId() + "/releases")
                 .contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(releaseIdToRelationship1))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                 .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isCreated());
     }
@@ -1444,14 +1441,14 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
             mockMvc.perform(post("/api/releases/" + release.getId() + "/releases")
                             .contentType(MediaTypes.HAL_JSON)
                             .content(this.objectMapper.writeValueAsString(releaseIdToRelationship1))
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isInternalServerError());
         } else {
             mockMvc.perform(post("/api/releases/" + release.getId() + "/releases")
                             .contentType(MediaTypes.HAL_JSON)
                             .content(this.objectMapper.writeValueAsString(releaseIdToRelationship1))
-                            .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                            .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                             .accept(MediaTypes.HAL_JSON))
                     .andExpect(status().isCreated());
         }
@@ -1478,7 +1475,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
 
         this.mockMvc.perform(requestBuilder.contentType(MediaTypes.HAL_JSON)
                 .content(this.objectMapper.writeValueAsString(packageIds))
-                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))).andExpect(status().isCreated());
+                .header("Authorization", TestHelper.generateAuthHeader(testUserId))).andExpect(status().isCreated());
     }
 
     private RestDocumentationResultHandler documentReleaseProperties() {
@@ -1526,7 +1523,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     public void should_document_get_release_vulnerabilities() throws Exception {
         mockMvc.perform(get("/api/releases/" + release.getId()+ "/vulnerabilities")
                         .contentType(MediaTypes.HAL_JSON)
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1543,7 +1540,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     @Test
     public void should_document_get_release_subscription() throws Exception {
         mockMvc.perform(get("/api/releases/mySubscriptions")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1573,7 +1570,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/releases/" + releaseId + "/vulnerabilities")
                         .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content(this.objectMapper.writeValueAsString(vulnerabilityState))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
@@ -1612,7 +1609,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(patch("/api/releases/" + releaseId + "/vulnerabilities")
                         .contentType(MediaType.APPLICATION_JSON_VALUE)
                         .content(this.objectMapper.writeValueAsString(vulnerabilityState))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isBadRequest());
 
@@ -1624,7 +1621,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     public void should_document_trigger_reload_fossology_report() throws Exception {
         mockMvc.perform(
                         get("/api/releases/" + release3.getId() + "/reloadFossologyReport")
-                                .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                                .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(responseFields(
                         fieldWithPath("message").description(
@@ -1642,7 +1639,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
         this.mockMvc.perform(post("/api/releases/" + release.getId() + "/spdxLicenses")
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(spdxLicenses))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword)))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId)))
                 .andExpect(status().isOk())
                 .andDo(this.documentationHandler.document(
                         requestFields(
@@ -1686,7 +1683,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     public void should_document_load_spdx_licenses_info_from_isr() throws Exception {
         mockLicensesInfo(AttachmentType.INITIAL_SCAN_REPORT);
         mockMvc.perform(get("/api/releases/" + releaseTest.getId() + "/spdxLicensesInfo?attachmentId=" + attachmentId)
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -1695,7 +1692,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     public void should_document_load_spdx_licenses_info_from_clx_or_cli() throws Exception {
         mockLicensesInfo(AttachmentType.COMPONENT_LICENSE_INFO_COMBINED);
         mockMvc.perform(get("/api/releases/" + releaseTest.getId() + "/spdxLicensesInfo?attachmentId=" + attachmentId)
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -1704,7 +1701,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     public void should_document_get_direct_linked_releases() throws Exception {
         given(this.releaseServiceMock.isReleaseActionAllowed(any(), any(), any())).willReturn(true);
         mockMvc.perform(get("/api/releases/" + release5.getId() + "/releases")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .param("transitive", "false")
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -1725,7 +1722,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     public void should_document_get_linked_releases_transitively() throws Exception {
         given(this.releaseServiceMock.isReleaseActionAllowed(any(), any(), any())).willReturn(true);
         mockMvc.perform(get("/api/releases/" + release5.getId() + "/releases")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .param("transitive", "true")
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk())
@@ -1837,7 +1834,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
         given(this.licenseInfoMockService.getLicenseInfoForAttachment(any(), any(), any(), eq(true))).willReturn(licenseInfoResults);
 
         mockMvc.perform(get("/api/releases/" + releaseWithAssessment.getId() + "/assessmentSummaryInfo")
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
@@ -1855,7 +1852,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
         mockMvc.perform(post("/api/releases/" + release.getId() + "/checkCyclicLink")
                         .contentType(MediaTypes.HAL_JSON)
                         .content(this.objectMapper.writeValueAsString(exampleBody))
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isMultiStatus());
     }
@@ -1864,7 +1861,7 @@ public class ReleaseSpecTest extends TestRestDocsSpecBase {
     public void should_user_subscribe_release() throws Exception {
         mockMvc.perform(post("/api/releases/" + release.getId() + "/subscriptions")
                         .contentType(MediaTypes.HAL_JSON)
-                        .header("Authorization", TestHelper.generateAuthHeader(testUserId, testUserPassword))
+                        .header("Authorization", TestHelper.generateAuthHeader(testUserId))
                         .accept(MediaTypes.HAL_JSON))
                 .andExpect(status().isOk());
     }
